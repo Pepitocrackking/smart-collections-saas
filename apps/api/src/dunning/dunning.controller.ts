@@ -12,6 +12,7 @@ import {
   UseGuards,
 } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
+import { ThrottlerGuard } from "@nestjs/throttler";
 import { timingSafeEqual } from "node:crypto";
 import { AuthGuard, type AuthedRequest } from "../auth/auth.guard";
 import { DunningService, type RunSummary, type SimulationResult } from "./dunning.service";
@@ -38,6 +39,7 @@ export function parseSimulationDate(value: unknown): string | undefined {
 }
 
 @Controller("dunning")
+@UseGuards(ThrottlerGuard)
 export class DunningController {
   constructor(
     private readonly dunning: DunningService,

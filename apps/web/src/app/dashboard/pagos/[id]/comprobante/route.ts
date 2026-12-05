@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { toPublicSupabaseUrl } from "@/lib/supabase/config";
 import { createClient } from "@/lib/supabase/server";
 
 /**
@@ -23,7 +24,7 @@ export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> 
     .createSignedUrl(report.receipt_image_path, 60);
   if (error || !data) return new NextResponse("No se pudo abrir el comprobante", { status: 502 });
 
-  const res = NextResponse.redirect(data.signedUrl);
+  const res = NextResponse.redirect(toPublicSupabaseUrl(data.signedUrl));
   res.headers.set("Cache-Control", "no-store");
   return res;
 }

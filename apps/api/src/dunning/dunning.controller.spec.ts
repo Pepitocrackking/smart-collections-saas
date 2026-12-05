@@ -1,6 +1,7 @@
 import { INestApplication } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { Test } from "@nestjs/testing";
+import { ThrottlerModule } from "@nestjs/throttler";
 import request from "supertest";
 import { SupabaseService } from "../supabase/supabase.service";
 import { DunningController } from "./dunning.controller";
@@ -43,6 +44,7 @@ async function makeApp(
   secret?: string,
 ): Promise<INestApplication> {
   const moduleRef = await Test.createTestingModule({
+    imports: [ThrottlerModule.forRoot({ throttlers: [{ ttl: 60_000, limit: 1000 }] })],
     controllers: [DunningController],
     providers: [
       AuthGuard,
@@ -126,5 +128,32 @@ describe("DunningController", () => {
       .set("Authorization", "Bearer valido")
       .expect(403);
     await viewer.close();
+  });
+
+  it("limita por IP las llamadas a run-all (frena la fuerza bruta del secreto)", async () => {
+    const moduleRef = await Test.createTestingModule({
+      imports: [ThrottlerModule.forRoot({ throttlers: [{ ttl: 60_000, limit: 3 }] })],
+      controllers: [DunningController],
+      providers: [
+        AuthGuard,
+        { provide: DunningService, useValue: service },
+        { provide: SupabaseService, useValue: fakeSupabase("owner") },
+        {
+          provide: ConfigService,
+          useValue: new ConfigService({ CRON_SECRET: "super-secreto-largo" }),
+        },
+      ],
+    }).compile();
+    const app = moduleRef.createNestApplication();
+    await app.init();
+    const statuses: number[] = [];
+    for (let i = 0; i < 5; i++) {
+      const r = await request(app.getHttpServer())
+        .post("/dunning/run-all")
+        .set("X-Cron-Secret", "mal");
+      statuses.push(r.status);
+    }
+    expect(statuses).toEqual([401, 401, 401, 429, 429]);
+    await app.close();
   });
 });

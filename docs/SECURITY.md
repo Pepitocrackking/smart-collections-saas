@@ -1,0 +1,84 @@
+# Seguridad — revisión de la v1.0
+
+Resultado de la revisión de la Fase 10 (2026-12-05). Cada punto indica **qué se comprobó**, **qué se corrigió** y **dónde está el test** que lo vigila.
+
+## Modelo de amenazas en una página
+
+| Superficie                      | Quién llega                 | Qué lo protege                                                                                                   |
+| ------------------------------- | --------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| Panel (`/dashboard`)            | Usuarios con sesión         | Supabase Auth + cookies; RLS por organización; roles `owner/admin/viewer`                                        |
+| Portal público (`/pay/[token]`) | Cualquiera con el enlace    | Token de 64 hex (244 bits), solo lectura de lo necesario, rate limiting por IP y token, honeypot                 |
+| API (`apps/api`)                | La web (JWT) y el scheduler | `AuthGuard` (JWT validado contra Supabase) o `X-Cron-Secret` en tiempo constante; la org nunca viene del cliente |
+| Base de datos                   | PostgREST con el JWT        | RLS en todas las tablas; funciones `security definer` con `search_path` fijo y `EXECUTE` mínimo                  |
+| Mensajería saliente             | Webhooks de la org          | Firma HMAC-SHA256, bloqueo SSRF (localhost/redes privadas), sin redirecciones                                    |
+
+## Lo revisado
+
+### Secretos
+
+- `git grep` de claves (JWT, `sk_live`, `re_…`, llaves privadas) sobre todo el repo: **nada**. Solo hay variables vacías o de ejemplo en `.env.example`.
+- `.env`, `.env.*` y `apps/*/.env*` están en `.gitignore`; `pnpm setup:env` los genera localmente.
+- Las claves que imprime `supabase start` son las **demo públicas** de Supabase local; en producción se sustituyen por las del proyecto (ver [DEPLOY.md](DEPLOY.md)). La `service_role` solo vive en el API (nunca en el navegador ni en `NEXT_PUBLIC_*`).
+- `webhook_secret` de cada organización: fuera del `grant select` de `authenticated` (privilegio por columna); solo se lee con `get_webhook_secret`/`ensure_webhook_secret` (owner/admin). Test: `supabase/tests/database/webhook_secret.test.sql`.
+
+### Aislamiento entre organizaciones (RLS)
+
+- **Todas** las tablas de `public` tienen RLS (test `security.test.sql`).
+- FKs compuestas `(id, org_id)` hacen imposible mezclar organizaciones aunque falle una política.
+- Escritura solo `owner/admin`; `viewer` solo lee. El portal y las colas escriben únicamente con `service_role` desde el API. `anon` no ve ninguna tabla.
+- Las funciones del dashboard son `security invoker`: usan los permisos del usuario, así que RLS filtra aunque pase el `p_org` de otra organización (test en `dashboard.test.sql`: 0 filas).
+- Tests: `rls.test.sql`, `dashboard.test.sql`, `security.test.sql` y e2e `isolation.spec.ts`.
+
+### Funciones de base de datos
+
+- Toda función `security definer` fija `search_path` (test `security.test.sql`).
+- **Corregido** (migración `20261205000012`): las funciones de trigger y `try_uuid` eran ejecutables por `anon`/`authenticated` por el `EXECUTE` por defecto de `PUBLIC`. No se podían invocar directamente (Postgres lo impide para triggers) pero se exponían como RPC. Ahora se revocan y un test comprueba que los triggers siguen disparándose.
+- `anon` no puede ejecutar ninguna función de negocio (test).
+
+### API
+
+- Rutas autenticadas: `AuthGuard` + comprobación de rol (`owner/admin` para importar, ejecutar y simular cobranza).
+- `POST /dunning/run-all` exige `X-Cron-Secret` comparado con `timingSafeEqual`; sin `CRON_SECRET` responde 503 (no queda abierto por omisión).
+- **Añadido**: rate limiting por IP (30/min) en `/dunning/*` para frenar la fuerza bruta del secreto (test `dunning.controller.spec.ts`).
+- **Añadido**: `helmet` en el API (nosniff, HSTS, sin `X-Powered-By`, etc.).
+- CORS limitado a `WEB_ORIGIN`. La IP real se toma de `X-Forwarded-For` solo si el que conecta es un proxy local/privado (`TRUST_PROXY`), así no se puede falsear para saltarse los límites.
+- Entradas: zod en `packages/shared` (la misma validación en web y API); fechas del simulador acotadas a ±1 año; parámetros del dashboard validados antes de llegar a SQL (que además va parametrizado vía RPC: no hay SQL dinámico).
+
+### Subida de archivos
+
+- Importación: 5 MB, 5000 filas, 50 columnas, solo primera hoja; sin `xlsx`/SheetJS (vulnerabilidades en npm), se usa `exceljs`.
+- Comprobantes: ≤ 5 MB; el tipo se detecta por **magic bytes** (no por `Content-Type` ni extensión); bucket privado, ruta `{org}/{factura}/{uuid}.ext`, lectura por URL firmada de 60 s y solo para miembros de la org.
+
+### Portal público
+
+- Token de 64 hex generado en BD e inmutable; un token inexistente da 404 sin distinguir "mal formado" de "no existe".
+- Límites: ver 60/min por IP y 30/min por token; reportar 5 por 10 min por IP y 10/h por token; máx. 5 reportes pendientes por factura; referencia duplicada rechazada.
+- **Añadido**: `Referrer-Policy: no-referrer`, `X-Robots-Tag: noindex` y `Cache-Control: no-store` en `/pay/*` (el token viaja en la URL: no debe filtrarse por `Referer` a terceros ni indexarse). No expone teléfono ni correo del deudor (test `portal.spec.ts`).
+
+### Cabeceras de la web
+
+- **Añadido** en `next.config.mjs`: `X-Content-Type-Options`, `X-Frame-Options: SAMEORIGIN` (el simulador incrusta el portal en un iframe propio), `Referrer-Policy`, `Permissions-Policy`, HSTS y sin `X-Powered-By`.
+- No se define una `Content-Security-Policy` estricta: Next.js inyecta scripts en línea y exigiría _nonces_ por petición. Queda como mejora (ver abajo).
+
+### Mensajería y webhooks
+
+- Firma `X-Signature: sha256=HMAC(secret, "{timestamp}.{cuerpo}")` + `X-Timestamp` para que el receptor rechace repeticiones.
+- Guard SSRF: bloquea localhost y redes privadas salvo `ALLOW_PRIVATE_WEBHOOKS=true` (solo desarrollo); no sigue redirecciones.
+- Una configuración incompleta de un proveedor hace fallar el arranque (no cae en silencio al modo simulado).
+
+### Dependencias
+
+- `pnpm audit --prod`: **corregido** `uuid` (GHSA-w5hq-g745-h8pq, transitivo de `exceljs`) con un `override` a `^11.1.1` en `pnpm-workspace.yaml`; los tests de importación XLSX siguen pasando.
+- **Riesgo aceptado**: `glob` ≤ 14.0.5 (moderada, GHSA-c6wh-w8c3-cv3g) vía `exceljs → unzipper → fstream → rimraf`. Solo afecta a patrones `ignore` absolutos con llaves en la ruta de trabajo; esa ruta de código no se ejecuta (solo se _leen_ XLSX de memoria) y un override a glob 14 rompería la API que usa `rimraf`. Revisar al actualizar `exceljs`.
+
+## Mejoras conocidas (fuera de la v1.0)
+
+1. **CSP con nonce** para la web (requiere middleware que genere el nonce por petición).
+2. **Rate limiting compartido** (Redis): el actual vive en memoria del proceso; con varias réplicas del API cada una cuenta aparte.
+3. **Rotación del token público** de una factura desde el panel.
+4. **MFA** para `owner` (Supabase Auth lo soporta).
+5. Escaneo antivirus de comprobantes si se aceptan de público no confiable a gran escala.
+
+## Cómo reportar una vulnerabilidad
+
+Abre un _security advisory_ privado en el repositorio de GitHub (pestaña **Security**) en lugar de un issue público.

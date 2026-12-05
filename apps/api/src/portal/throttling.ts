@@ -29,3 +29,12 @@ export const PORTAL_THROTTLING: ThrottlerModuleOptions = {
     { name: "report-token", ttl: 3_600_000, limit: limit(10), skipIf: isPost, getTracker: byToken },
   ],
 };
+
+/**
+ * Límite por IP para los endpoints de cobranza (ejecutar, simular, run-all con secreto): ya exigen
+ * sesión o `X-Cron-Secret`, pero esto frena la fuerza bruta del secreto y el abuso de un token robado.
+ */
+export const DUNNING_THROTTLING: ThrottlerModuleOptions = {
+  errorMessage: "Demasiadas solicitudes. Espera un minuto e intenta de nuevo.",
+  throttlers: [{ name: "dunning-ip", ttl: 60_000, limit: limit(30), getTracker: byIp }],
+};

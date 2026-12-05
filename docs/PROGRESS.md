@@ -3,14 +3,16 @@
 > Léelo primero tras cualquier /clear (la skill `fases` lo indica). Se actualiza en cada tarea.
 
 **Repo:** https://github.com/Pepitocrackking/smart-collections-saas · **Rama:** main
-**Fase actual:** 10 — Pulido y entrega
-**Tarea actual:** 10.1 — README · estado: PENDIENTE
+**Fase actual:** — (proyecto completo, release v1.0.0)
+**Tarea actual:** ninguna · estado: HECHA
 
 ## Siguiente paso (concreto)
 
-Fase 10, tarea 1: reescribir `README.md` (raíz) con arquitectura (monorepo `apps/web` Next 16, `apps/api` NestJS 11, `packages/shared`, `supabase/`), diagrama del flujo importar → recordar → pagar → conciliar, guía rápida (`pnpm install`, `pnpm db:start`, `pnpm setup:env`, `pnpm dev`; datos demo con `pnpm db:demo` y usuarios `demo@/viewer@/otro@/presentacion@smartcollections.test`, contraseña `Demo1234!`), variables de entorno y capturas (genera con Playwright desde la org demo y guárdalas en `docs/img/`). Luego 10.2 Docker Compose + `.env.example` documentados (revisar `docker-compose.yml`, `.env.example`), 10.3 e2e del flujo completo importar → recordar → pagar → conciliar (`apps/web/e2e/flow.spec.ts` ya cubre parte: revísalo y completa), 10.4 revisión de seguridad (secretos, RLS, rate limits, validaciones; usa la skill `security-review`), 10.5 guía de despliegue `docs/DEPLOY.md` (Vercel/Railway/Supabase Cloud) y release `v1.0.0` (`gh release create`).
+El plan de 10 fases está terminado y publicado como `v1.0.0`. Ideas para una v1.1 (ver «Mejoras conocidas» en `docs/SECURITY.md`): CSP con nonce, rate limiting compartido (Redis) para varias réplicas del API, rotación del token público de una factura, MFA para `owner`, selector de organización (hoy se usa la primera membresía) y envío real con Evolution/Resend probado con cuentas del usuario.
 
 ## Último avance
+
+2026-12-05 — **Fase 10 COMPLETA y release `v1.0.0`**: README con arquitectura (diagrama Mermaid), capturas y guía rápida; `docs/DEPLOY.md` (Supabase Cloud + Railway + Vercel) y `docs/SECURITY.md`; revisión de seguridad con correcciones (funciones de trigger sin `EXECUTE` para anon/authenticated, `helmet`, cabeceras y `no-referrer` en el portal, rate limit en `/dunning/*`, override de `uuid`) vigiladas por `security.test.sql`; Docker Compose verificado de punta a punta (login, dashboard, simulador y portal dentro de contenedores) con `SUPABASE_INTERNAL_URL`; e2e del flujo completo importar → recordar → pagar → conciliar. Verificado: 153 tests api, 73 shared, 142 asserts pgTAP, 41 e2e, lint, prettier, build.
 
 2026-12-05 — **Fase 9 COMPLETA** (tag `fase-9`): simulador de cobranza. API `POST /dunning/simulate` (dry-run: no marca vencidas, no encola, no envía; `date` opcional ±1 año), UI «Simular ejecución diaria» en `/dashboard/cobranza` con mensajes ya renderizados y vista previa del portal del cliente en un marco de teléfono (iframe de `/pay/[token]`), y datos demo realistas (`pnpm db:demo`: org «Ferretería Industrial El Ávila», 24 deudores, ~110 facturas con 4 meses de pagos aprobados, 267 recordatorios históricos y facturas que hoy disparan cada regla). Verificado: 152 tests api, 73 shared, 137 asserts pgTAP, 40 e2e Playwright, lint, prettier, build.
 
@@ -44,11 +46,11 @@ Fase 10, tarea 1: reescribir `README.md` (raíz) con arquitectura (monorepo `app
 
 ## Tareas de la fase actual
 
-- [ ] 10.1 README con arquitectura, capturas y guía rápida
-- [ ] 10.2 Docker Compose completo y `.env.example` documentados
-- [ ] 10.3 Tests e2e del flujo principal (importar → recordar → pagar → conciliar)
-- [ ] 10.4 Revisión de seguridad (secretos, RLS, rate limits, validaciones)
-- [ ] 10.5 Guía de despliegue y release `v1.0.0`
+- [x] 10.1 README con arquitectura, capturas y guía rápida
+- [x] 10.2 Docker Compose completo y `.env.example` documentados
+- [x] 10.3 Tests e2e del flujo principal (importar → recordar → pagar → conciliar)
+- [x] 10.4 Revisión de seguridad (secretos, RLS, rate limits, validaciones)
+- [x] 10.5 Guía de despliegue y release `v1.0.0`
 
 ## Cómo correr el proyecto
 
@@ -57,7 +59,7 @@ pnpm install
 pnpm lint          # eslint
 pnpm format:check  # prettier
 pnpm --filter @smart-collections/api dev   # API en :4000
-pnpm --filter @smart-collections/api test   # 152 tests
+pnpm --filter @smart-collections/api test   # 153 tests
 pnpm --filter @smart-collections/shared test   # 73 tests
 pnpm --filter @smart-collections/api examples:xlsx   # regenera examples/facturas-excel.xlsx
 pnpm --filter @smart-collections/web dev   # web en :3000
@@ -66,7 +68,7 @@ pnpm db:start      # Supabase local (API :55321, DB :55322, Studio :55323)
 pnpm db:reset      # aplica migraciones + seed
 pnpm db:demo       # (opcional) carga datos demo realistas: presentacion@smartcollections.test / Demo1234!
 pnpm db:test       # tests pgTAP (RLS, importación, pagos, historial)
-pnpm setup:env     # genera apps/web/.env.local y apps/api/.env desde Supabase local
+pnpm setup:env     # genera apps/web/.env.local, apps/api/.env y .env (docker compose) desde Supabase local
 pnpm db:types      # regenera apps/web/src/lib/database.types.ts
 pnpm --filter @smart-collections/shared build && pnpm --filter @smart-collections/api build && pnpm --filter @smart-collections/web build && pnpm db:reset && pnpm --filter @smart-collections/web e2e   # e2e (necesita BD recién sembrada) (web :3100 + api :4000; requiere db:start + seed)
 pnpm docker:up     # web + api en Docker

@@ -1,6 +1,6 @@
 {
   "name": "smart-collections-saas",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "private": true,
   "description": "Micro-SaaS de cobranza inteligente y recordatorios de pago",
   "packageManager": "pnpm@12.14.0",

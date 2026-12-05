@@ -1,4 +1,4 @@
-// Genera apps/web/.env.local y apps/api/.env a partir de `supabase status` (Supabase local).
+// Genera apps/web/.env.local, apps/api/.env y .env (para docker compose) a partir de `supabase status`.
 // Uso: pnpm setup:env   (requiere `pnpm db:start` corriendo)
 import { execSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
@@ -26,6 +26,15 @@ const api = [
   "",
 ].join("\n");
 
+// Docker Compose lee este .env de la raíz (el contenedor llega a Supabase por host.docker.internal)
+const compose = [
+  `SUPABASE_SERVICE_ROLE_KEY=${s.SERVICE_ROLE_KEY}`,
+  `NEXT_PUBLIC_SUPABASE_ANON_KEY=${s.ANON_KEY}`,
+  `NEXT_PUBLIC_SUPABASE_URL=${s.API_URL}`,
+  "",
+].join("\n");
+
 writeFileSync(resolve(root, "apps/web/.env.local"), web);
+writeFileSync(resolve(root, ".env"), compose);
 writeFileSync(resolve(root, "apps/api/.env"), api);
-console.log("Escritos apps/web/.env.local y apps/api/.env (no se commitean).");
+console.log("Escritos apps/web/.env.local, apps/api/.env y .env (no se commitean).");
