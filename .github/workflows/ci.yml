@@ -27,21 +27,16 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm lint
       - run: pnpm format:check
-      # build antes de test: api y web consumen packages/shared compilado
+      # Postgres 17 + pgTAP (el mismo contenedor que en local); aplica migraciones + seed
+      - run: pnpm pg:start
+      - run: pnpm pg:reset
+      # build antes de test: api y web consumen shared, db y storage compilados
       - run: pnpm build
       - run: pnpm typecheck
+      # RLS, funciones SQL y seguridad (pgTAP): parten del seed recién cargado
+      - run: pnpm pg:test
+      # shared, db, storage y api (los de db y api también hablan con Postgres)
       - run: pnpm test
-
-  database:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-      # Aplica migraciones + seed y corre los tests de RLS (pgTAP)
-      - run: npx --yes supabase@latest start -x studio,imgproxy,vector,edge-runtime,logflare,mailpit
-      - run: npx --yes supabase@latest test db
 
   e2e:
     runs-on: ubuntu-latest
@@ -55,9 +50,13 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: npx --yes supabase@latest start -x studio,imgproxy,vector,edge-runtime,logflare,mailpit
+      - run: pnpm pg:start
+      - run: pnpm pg:reset
+      # escribe apps/web/.env.local, apps/api/.env y .env apuntando al Postgres del contenedor
       - run: pnpm setup:env
       - run: pnpm --filter @smart-collections/shared build
+      - run: pnpm --filter @smart-collections/db build
+      - run: pnpm --filter @smart-collections/storage build
       - run: pnpm --filter @smart-collections/api build
       - run: pnpm --filter @smart-collections/web build
       - run: pnpm --filter @smart-collections/web exec playwright install --with-deps chromium

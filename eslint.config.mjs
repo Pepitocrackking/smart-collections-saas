@@ -11,7 +11,6 @@ export default tseslint.config(
       "**/build/**",
       "**/.next/**",
       "**/coverage/**",
-      "supabase/**",
       "workflows/**",
     ],
   },

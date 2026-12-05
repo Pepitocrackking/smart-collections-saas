@@ -1,16 +1,16 @@
-# Seguridad — revisión de la v1.0
+# Seguridad — revisión (v1.0, actualizada en la v2.0 con Neon)
 
-Resultado de la revisión de la Fase 10 (2026-12-05). Cada punto indica **qué se comprobó**, **qué se corrigió** y **dónde está el test** que lo vigila.
+Resultado de la revisión de la Fase 10 (2026-12-05), actualizada tras la migración a Neon (Fase 11). Las secciones marcadas con **(v2)** cambian respecto de la v1.0 con Supabase. Cada punto indica **qué se comprobó**, **qué se corrigió** y **dónde está el test** que lo vigila.
 
 ## Modelo de amenazas en una página
 
-| Superficie                      | Quién llega                 | Qué lo protege                                                                                                   |
-| ------------------------------- | --------------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| Panel (`/dashboard`)            | Usuarios con sesión         | Supabase Auth + cookies; RLS por organización; roles `owner/admin/viewer`                                        |
-| Portal público (`/pay/[token]`) | Cualquiera con el enlace    | Token de 64 hex (244 bits), solo lectura de lo necesario, rate limiting por IP y token, honeypot                 |
-| API (`apps/api`)                | La web (JWT) y el scheduler | `AuthGuard` (JWT validado contra Supabase) o `X-Cron-Secret` en tiempo constante; la org nunca viene del cliente |
-| Base de datos                   | PostgREST con el JWT        | RLS en todas las tablas; funciones `security definer` con `search_path` fijo y `EXECUTE` mínimo                  |
-| Mensajería saliente             | Webhooks de la org          | Firma HMAC-SHA256, bloqueo SSRF (localhost/redes privadas), sin redirecciones                                    |
+| Superficie                      | Quién llega                        | Qué lo protege                                                                                                                                                                                       |
+| ------------------------------- | ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Panel (`/dashboard`)            | Usuarios con sesión                | Better Auth (cookie firmada + `auth.sessions`); RLS por organización; roles `owner/admin/viewer`                                                                                                     |
+| Portal público (`/pay/[token]`) | Cualquiera con el enlace           | Token de 64 hex (244 bits), solo lectura de lo necesario, rate limiting por IP y token, honeypot                                                                                                     |
+| API (`apps/api`)                | La web (sesión) y el scheduler     | `AuthGuard` (token de sesión validado contra `auth.sessions`) o `X-Cron-Secret` en tiempo constante; la org nunca viene del cliente                                                                  |
+| Base de datos (Neon)            | Solo web y API, por `DATABASE_URL` | RLS en todas las tablas (`withUser` fija `role authenticated` + claims por transacción); funciones `security definer` con `search_path` fijo y `EXECUTE` mínimo; no hay API REST expuesta de la base |
+| Mensajería saliente             | Webhooks de la org                 | Firma HMAC-SHA256, bloqueo SSRF (localhost/redes privadas), sin redirecciones                                                                                                                        |
 
 ## Lo revisado
 
@@ -18,14 +18,15 @@ Resultado de la revisión de la Fase 10 (2026-12-05). Cada punto indica **qué s
 
 - `git grep` de claves (JWT, `sk_live`, `re_…`, llaves privadas) sobre todo el repo: **nada**. Solo hay variables vacías o de ejemplo en `.env.example`.
 - `.env`, `.env.*` y `apps/*/.env*` están en `.gitignore`; `pnpm setup:env` los genera localmente.
-- Las claves que imprime `supabase start` son las **demo públicas** de Supabase local; en producción se sustituyen por las del proyecto (ver [DEPLOY.md](DEPLOY.md)). La `service_role` solo vive en el API (nunca en el navegador ni en `NEXT_PUBLIC_*`).
-- `webhook_secret` de cada organización: fuera del `grant select` de `authenticated` (privilegio por columna); solo se lee con `get_webhook_secret`/`ensure_webhook_secret` (owner/admin). Test: `supabase/tests/database/webhook_secret.test.sql`.
+- **(v2)** No hay claves de base de datos en el navegador: `DATABASE_URL` (rol propietario de Neon), `BETTER_AUTH_SECRET` y las claves S3/R2 son solo de servidor (ninguna lleva prefijo `NEXT_PUBLIC_`). Con Supabase la `anon key` era pública; ahora no existe una puerta de entrada a la base más que web y API.
+- `webhook_secret` de cada organización: fuera del `grant select` de `authenticated` (privilegio por columna); solo se lee con `get_webhook_secret`/`ensure_webhook_secret` (owner/admin). Test: `db/tests/webhook_secret.test.sql`.
 
 ### Aislamiento entre organizaciones (RLS)
 
 - **Todas** las tablas de `public` tienen RLS (test `security.test.sql`).
 - FKs compuestas `(id, org_id)` hacen imposible mezclar organizaciones aunque falle una política.
-- Escritura solo `owner/admin`; `viewer` solo lee. El portal y las colas escriben únicamente con `service_role` desde el API. `anon` no ve ninguna tabla.
+- Escritura solo `owner/admin`; `viewer` solo lee. El portal y las colas escriben únicamente con la conexión del propietario desde el API. `anon` no ve ninguna tabla.
+- **(v2)** La conexión del propietario (`neondb_owner`) se salta RLS: solo se usa en código de servidor que no depende de un identificador del cliente sin validar (portal por token, cron, importación ya autorizada). Todo lo que hace un usuario en el panel pasa por `withUser`, que valida que el id sea un uuid y revierte la transacción si algo falla (test `packages/db/src/db.spec.ts`: el rol no se filtra entre conexiones del pool).
 - Las funciones del dashboard son `security invoker`: usan los permisos del usuario, así que RLS filtra aunque pase el `p_org` de otra organización (test en `dashboard.test.sql`: 0 filas).
 - Tests: `rls.test.sql`, `dashboard.test.sql`, `security.test.sql` y e2e `isolation.spec.ts`.
 
@@ -37,17 +38,17 @@ Resultado de la revisión de la Fase 10 (2026-12-05). Cada punto indica **qué s
 
 ### API
 
-- Rutas autenticadas: `AuthGuard` + comprobación de rol (`owner/admin` para importar, ejecutar y simular cobranza).
+- Rutas autenticadas: `AuthGuard` (consulta `auth.sessions` con el token y exige `expires_at > now()`; test `session-resolver.spec.ts`) + comprobación de rol (`owner/admin` para importar, ejecutar y simular cobranza).
 - `POST /dunning/run-all` exige `X-Cron-Secret` comparado con `timingSafeEqual`; sin `CRON_SECRET` responde 503 (no queda abierto por omisión).
 - **Añadido**: rate limiting por IP (30/min) en `/dunning/*` para frenar la fuerza bruta del secreto (test `dunning.controller.spec.ts`).
 - **Añadido**: `helmet` en el API (nosniff, HSTS, sin `X-Powered-By`, etc.).
 - CORS limitado a `WEB_ORIGIN`. La IP real se toma de `X-Forwarded-For` solo si el que conecta es un proxy local/privado (`TRUST_PROXY`), así no se puede falsear para saltarse los límites.
-- Entradas: zod en `packages/shared` (la misma validación en web y API); fechas del simulador acotadas a ±1 año; parámetros del dashboard validados antes de llegar a SQL (que además va parametrizado vía RPC: no hay SQL dinámico).
+- Entradas: zod en `packages/shared` (la misma validación en web y API); fechas del simulador acotadas a ±1 año; parámetros del dashboard validados antes de llegar a SQL (que además va parametrizado —Drizzle `sql` con parámetros—: no hay SQL dinámico).
 
 ### Subida de archivos
 
 - Importación: 5 MB, 5000 filas, 50 columnas, solo primera hoja; sin `xlsx`/SheetJS (vulnerabilidades en npm), se usa `exceljs`.
-- Comprobantes: ≤ 5 MB; el tipo se detecta por **magic bytes** (no por `Content-Type` ni extensión); bucket privado, ruta `{org}/{factura}/{uuid}.ext`, lectura por URL firmada de 60 s y solo para miembros de la org.
+- Comprobantes: ≤ 5 MB; el tipo se detecta por **magic bytes** (no por `Content-Type` ni extensión); almacenamiento privado (R2/S3 sin acceso público, o disco local fuera de la web), ruta `{org}/{factura}/{uuid}.ext`, lectura por URL firmada de 60 s (S3) o por la ruta `/dashboard/pagos/[id]/comprobante`, que antes comprueba con RLS que el usuario es miembro de la org del reporte. **(v2)** El driver local rechaza claves con `..` o absolutas y no sobrescribe archivos (test `packages/storage`).
 
 ### Portal público
 
@@ -76,8 +77,9 @@ Resultado de la revisión de la Fase 10 (2026-12-05). Cada punto indica **qué s
 1. **CSP con nonce** para la web (requiere middleware que genere el nonce por petición).
 2. **Rate limiting compartido** (Redis): el actual vive en memoria del proceso; con varias réplicas del API cada una cuenta aparte.
 3. **Rotación del token público** de una factura desde el panel.
-4. **MFA** para `owner` (Supabase Auth lo soporta).
-5. Escaneo antivirus de comprobantes si se aceptan de público no confiable a gran escala.
+4. **MFA** para `owner` (Better Auth tiene plugin de 2FA), verificación de correo y recuperación de contraseña (hoy no se envía correo de verificación).
+5. **Limitar intentos de login** (Better Auth trae rate limiting propio activable; hoy se usa el de por defecto).
+6. Escaneo antivirus de comprobantes si se aceptan de público no confiable a gran escala.
 
 ## Cómo reportar una vulnerabilidad
 

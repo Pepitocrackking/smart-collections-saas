@@ -6,6 +6,6 @@
 .env.*
 !.env.example
 docs
-supabase/.temp
+.storage
 *.md
 !README.md

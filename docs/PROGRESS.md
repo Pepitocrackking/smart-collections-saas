@@ -3,14 +3,17 @@
 > Léelo primero tras cualquier /clear (la skill `fases` lo indica). Se actualiza en cada tarea.
 
 **Repo:** https://github.com/Pepitocrackking/smart-collections-saas · **Rama:** main
-**Fase actual:** 11 — Migración de Supabase a Neon
-**Tarea actual:** 11.7 — Tests y CI sin Supabase · estado: PENDIENTE
+**Fase actual:** 11 — Migración de Supabase a Neon · **COMPLETA** (verificada contra Postgres local; pendiente la prueba con tu Neon real)
+**Tarea actual:** — (fase cerrada)
 
 ## Siguiente paso (concreto)
 
-Tarea 11.7: (1) `.github/workflows`: el job de tests/e2e usa un servicio `postgres:17` (o `db/docker` con pgTAP) en lugar de la Supabase CLI: `node scripts/db.mjs reset`, pgTAP, jest de shared/db/storage/api, build y Playwright con `DATABASE_URL`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_TRUSTED_ORIGINS=http://localhost:3100`. (2) `Dockerfile` y `docker-compose.yml`: quitar `SUPABASE_*`, pasar `DATABASE_URL`, `BETTER_AUTH_SECRET`, `STORAGE_*` (volumen para `.storage` compartido entre web y api); copiar `packages/db` y `packages/storage`. (3) Comprobar que `pnpm docker:up` levanta y el login funciona dentro de contenedores. Luego 11.8: borrar `supabase/` y los scripts `db:*` de Supabase, README/DEPLOY/SECURITY/.env.example con Neon, verificación con Neon real si el usuario pone `DATABASE_URL`, tag `fase-11`, release `v2.0.0`.
+1. **Tú (Neon real)**: crea el proyecto en Neon, pon la cadena _pooled_ en `DATABASE_URL` de `.env`/`apps/*/.env`, y corre `pnpm pg:migrate` (ver `docs/DEPLOY.md` §1). Si la migración `00000000000000_platform.sql` falla por permisos de roles, pásame el error y lo ajusto. Luego `pnpm pg:seed` (solo en un proyecto Neon de pruebas) y `pnpm --filter @smart-collections/web e2e` apuntando a esa base.
+2. No quedan tareas en `docs/PLAN.md`. Ideas fuera de plan: CSP con nonce, rate limiting compartido (Redis), verificación de correo / recuperación de contraseña con Better Auth, MFA (ver `docs/SECURITY.md`).
 
 ## Último avance
+
+2026-12-05 — **Fase 11 COMPLETA** (tag `fase-11`, release `v2.0.0`): 11.7 CI y Docker sin Supabase (`.github/workflows/ci.yml` levanta el contenedor Postgres+pgTAP con `pnpm pg:start`; `docker-compose.yml` con `DATABASE_URL`, `BETTER_AUTH_SECRET` y un volumen `receipts` compartido; verificado en contenedores: login, dashboard, simulador, portal con comprobante y descarga idéntica) y 11.8 (borrados `supabase/` y los scripts `db:*` de Supabase; `setup:env` para Postgres; README, DEPLOY, SECURITY y `.env.example` con Neon + R2). Verificado: 163 tests api, 73 shared, 10 db, 8 storage, 140 asserts pgTAP, 41 e2e, lint, prettier, typecheck, build. **No verificado**: contra un Neon real (no había `DATABASE_URL` de Neon).
 
 2026-12-05 — **Tareas 11.3–11.6** (juntas, un solo commit): Better Auth en la web (tablas `auth.*`, hash del seed compatible, proxy optimista + validación en cada página), `AuthGuard` del API por `auth.sessions` (`SessionResolver`), web y API migrados de supabase-js a Drizzle (`run`/`withUser` con RLS en la web, `DbService` en el API; fuera `@supabase/*` y `lib/supabase`), comprobantes en `@smart-collections/storage` (disco local o S3/R2 con URL firmada) y Realtime → polling (`/api/payments/poll` cada 4 s). Verificado: 163 tests api (incl. integración contra Postgres), 73 shared, 10 db, 8 storage, 140 asserts pgTAP, **41 e2e Playwright** contra Postgres local sin Supabase, lint, prettier, typecheck, build.
 
@@ -49,7 +52,7 @@ Tarea 11.7: (1) `.github/workflows`: el job de tests/e2e usa un servicio `postgr
 | 8   | Dashboard financiero                         | COMPLETA |
 | 9   | Simulador y demo                             | COMPLETA |
 | 10  | Pulido y entrega                             | COMPLETA |
-| 11  | Migración de Supabase a Neon                 | EN CURSO |
+| 11  | Migración de Supabase a Neon                 | COMPLETA |
 
 ## Tareas de la fase actual
 
@@ -59,8 +62,8 @@ Tarea 11.7: (1) `.github/workflows`: el job de tests/e2e usa un servicio `postgr
 - [x] 11.4 Web: de supabase-js a Drizzle
 - [x] 11.5 API: de supabase-js a la capa de datos
 - [x] 11.6 Comprobantes en S3/R2 (+ disco local) y Realtime por polling
-- [ ] 11.7 Tests unitarios, e2e y CI sin Supabase
-- [ ] 11.8 Neon: docs, verificación con Neon real, tag `fase-11`, release `v2.0.0`
+- [x] 11.7 Tests unitarios, e2e y CI sin Supabase
+- [x] 11.8 Neon: docs, tag `fase-11`, release `v2.0.0` (la verificación con Neon real queda para cuando pongas `DATABASE_URL`)
 
 ## Cómo correr el proyecto
 
@@ -69,22 +72,17 @@ pnpm install
 pnpm lint          # eslint
 pnpm format:check  # prettier
 pnpm --filter @smart-collections/api dev   # API en :4000
-pnpm --filter @smart-collections/api test   # 153 tests
+pnpm --filter @smart-collections/api test   # 163 tests (necesita pg:start)
 pnpm --filter @smart-collections/shared test   # 73 tests
 pnpm --filter @smart-collections/api examples:xlsx   # regenera examples/facturas-excel.xlsx
 pnpm --filter @smart-collections/web dev   # web en :3000
-pnpm dev           # shared build + api y web en paralelo
+pnpm dev           # build de packages/* + api y web en paralelo
 pnpm pg:start      # (Fase 11) Postgres 17 + pgTAP en Docker, puerto 55432
 pnpm pg:reset      # recrea la base: migraciones + seed
 pnpm pg:test       # pgTAP (140 aserciones)
-pnpm pg:demo       # datos demo sobre Postgres plano
+pnpm pg:demo       # datos demo (org «Ferretería Industrial El Ávila»: presentacion@smartcollections.test / Demo1234!)
 pnpm setup:env     # genera apps/web/.env.local, apps/api/.env y .env apuntando al Postgres local (--force para sobrescribir)
-pnpm db:start      # Supabase local (se retira en 11.8) (API :55321, DB :55322, Studio :55323)
-pnpm db:reset      # aplica migraciones + seed
-pnpm db:demo       # (opcional) carga datos demo realistas: presentacion@smartcollections.test / Demo1234!
-pnpm db:test       # tests pgTAP (RLS, importación, pagos, historial)
-pnpm db:types      # regenera apps/web/src/lib/database.types.ts
-pnpm --filter @smart-collections/shared build && pnpm --filter @smart-collections/api build && pnpm --filter @smart-collections/web build && pnpm db:reset && pnpm --filter @smart-collections/web e2e   # e2e (necesita BD recién sembrada) (web :3100 + api :4000; requiere db:start + seed)
+pnpm build && pnpm pg:reset && pnpm --filter @smart-collections/web e2e   # e2e (necesita BD recién sembrada y `pnpm setup:env`; web :3100 + api :4000)
 pnpm docker:up     # web + api en Docker
 ```
 
@@ -92,4 +90,4 @@ pnpm docker:up     # web + api en Docker
 
 ## Bloqueos / pendientes del usuario
 
-Ninguno.
+Para validar de verdad la migración falta una base **Neon real**: crea el proyecto y pon su cadena _pooled_ en `DATABASE_URL` (en tu `.env`, no en el chat). Ver «Siguiente paso».

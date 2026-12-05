@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { login } from "./helpers";
 
-// Valores del seed (org A) con la BD recién sembrada; ver supabase/tests/database/dashboard.test.sql.
+// Valores del seed (org A) con la BD recién sembrada; ver db/tests/dashboard.test.sql.
 test("dashboard: KPIs con datos reales de la organización", async ({ page }) => {
   await login(page, "demo@smartcollections.test");
   await expect(page.getByTestId("kpi-total")).toContainText("$5,970.50");

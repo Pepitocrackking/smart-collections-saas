@@ -2,34 +2,43 @@
 
 Arquitectura de producción recomendada (todo tiene plan gratuito para empezar):
 
-| Pieza                                     | Servicio                                                               | Notas                                                                |
-| ----------------------------------------- | ---------------------------------------------------------------------- | -------------------------------------------------------------------- |
-| Base de datos + Auth + Storage + Realtime | **Supabase Cloud**                                                     | Las migraciones del repo crean todo (tablas, RLS, bucket, funciones) |
-| API (NestJS + cron)                       | **Railway** (o cualquier host de contenedores: Fly.io, Render, un VPS) | Debe estar **siempre encendida**: el cron corre dentro del proceso   |
-| Web (Next.js)                             | **Vercel**                                                             | Monorepo: raíz del proyecto = `apps/web`                             |
-| Mensajería                                | **Evolution API** (WhatsApp) y **Resend** (correo), o el modo simulado | Opcionales: sin ellos todo funciona en modo simulado                 |
+| Pieza                    | Servicio                                                               | Notas                                                                          |
+| ------------------------ | ---------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| Base de datos (Postgres) | **Neon**                                                               | Las migraciones del repo crean todo (tablas, RLS, roles, funciones)            |
+| Comprobantes de pago     | **Cloudflare R2** (o cualquier S3: AWS S3, MinIO…)                     | Bucket **privado**; el panel entrega URLs firmadas de 60 s                     |
+| API (NestJS + cron)      | **Railway** (o cualquier host de contenedores: Fly.io, Render, un VPS) | Debe estar **siempre encendida**: el cron corre dentro del proceso             |
+| Web (Next.js) + sesiones | **Vercel**                                                             | Monorepo: raíz del proyecto = `apps/web`. Las sesiones (Better Auth) usan Neon |
+| Mensajería               | **Evolution API** (WhatsApp) y **Resend** (correo), o el modo simulado | Opcionales: sin ellos todo funciona en modo simulado                           |
 
-Orden: **1. Supabase → 2. API → 3. Web → 4. Verificación**. Necesitas el URL de cada pieza para configurar la siguiente.
+Orden: **1. Neon → 2. R2 → 3. API → 4. Web → 5. Verificación**. Necesitas el URL de cada pieza para configurar la siguiente.
 
-## 1. Supabase Cloud
+> **Importante**: web y API comparten **la misma base de datos** (la API valida el token de sesión de Better Auth contra `auth.sessions`) y, si usan disco local para los comprobantes, **el mismo directorio**. En producción web (Vercel) y API (Railway) son máquinas distintas, así que **usa `STORAGE_DRIVER=s3`** (R2). El disco local es solo para desarrollo, tests y un único servidor/compose.
 
-1. Crea un proyecto en [supabase.com](https://supabase.com) y guarda la contraseña de la base de datos.
-2. Desde el repo (con la CLI: `npx supabase`):
+## 1. Neon (Postgres)
+
+1. Crea un proyecto en [neon.tech](https://neon.tech) (Postgres 17 recomendado) y una base de datos (por defecto `neondb`, propietario `neondb_owner`).
+2. Copia la cadena de conexión **pooled** (el host lleva `-pooler`): es la que usarán web y API. Termina en `?sslmode=require`.
+3. Desde el repo, aplica las migraciones con **esa misma cadena** (la ejecuta el rol propietario; no carga datos de prueba):
 
    ```bash
-   npx supabase login
-   npx supabase link --project-ref <tu-project-ref>
-   npx supabase db push        # aplica supabase/migrations/* (NO carga el seed de pruebas)
+   DATABASE_URL='postgresql://neondb_owner:...@ep-xxx-pooler.region.aws.neon.tech/neondb?sslmode=require' pnpm pg:migrate
    ```
 
-3. **Authentication → URL Configuration**: _Site URL_ = el dominio de tu web (p. ej. `https://cobranza.tudominio.com`) y agrégalo a _Redirect URLs_.
-4. **Authentication → Providers → Email**: decide si exiges confirmar el correo. Para producción, **sí**, y configura un SMTP propio en _Authentication → SMTP Settings_ (el SMTP de prueba de Supabase tiene límites muy bajos).
-5. Anota (Project Settings → API): **Project URL**, **anon key** y **service_role key**. La `service_role` es secreta: solo va en el API.
-6. Verifica que el bucket `payment_receipts` existe (Storage) y es **privado**; lo crea la migración `…000004_storage.sql`.
+   La primera migración (`00000000000000_platform.sql`) crea los roles `anon`, `authenticated` y `service_role`, el esquema `auth` (tablas de Better Auth) y las funciones `auth.uid()/jwt()/role()` que usan las políticas RLS. `neondb_owner` tiene `CREATEROLE`, que es lo que necesita; no hace falta ser superusuario. Si Neon no deja otorgar `BYPASSRLS` a `service_role`, la migración lo avisa y continúa: la app usa la conexión del propietario, no ese rol.
 
-> No cargues `supabase/seed.sql` ni `supabase/demo/seed-demo.sql` en producción: crean usuarios con contraseña conocida (`Demo1234!`).
+4. Cómo funciona RLS sin Supabase: cada consulta de un usuario corre en una transacción con `set local role authenticated` y las claims del usuario en `request.jwt.claims` (`packages/db`, `withUser`). El pooler de Neon en modo transacción lo soporta porque todo ocurre dentro de una misma transacción.
 
-## 2. API en Railway
+> **No ejecutes** `pnpm pg:seed` ni `pnpm pg:demo` contra producción: crean usuarios con contraseña conocida (`Demo1234!`). `pnpm pg:reset` (que borra la base) se niega a correr contra un host que no sea local; `seed` y `demo` sí aceptan cualquier `DATABASE_URL`, así que revisa a qué base apuntas antes de ejecutarlos.
+
+## 2. Cloudflare R2 (comprobantes)
+
+1. Crea un bucket (p. ej. `comprobantes`) **sin acceso público**.
+2. _R2 → Manage API tokens_: token con permiso de **lectura y escritura de objetos** sobre ese bucket. Guarda _Access Key ID_ y _Secret Access Key_.
+3. Anota el endpoint S3: `https://<account-id>.r2.cloudflarestorage.com`.
+
+Variables (las mismas en API **y** web): `STORAGE_DRIVER=s3`, `S3_BUCKET`, `S3_ENDPOINT`, `S3_REGION=auto`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`. El API sube; la web solo genera URLs firmadas de 60 s tras comprobar que el usuario es miembro de la organización del reporte. Con AWS S3 deja `S3_ENDPOINT` vacío y pon tu región.
+
+## 3. API en Railway
 
 1. **New Project → Deploy from GitHub repo** y elige este repositorio.
 2. Configuración del servicio: _Builder_ = **Dockerfile** (`./Dockerfile`). El Dockerfile es único para api y web; la app se elige con el argumento `APP`: define la variable `APP=api` (Railway pasa las variables como _build args_).
@@ -39,8 +48,8 @@ Orden: **1. Supabase → 2. API → 3. Web → 4. Verificación**. Necesitas el 
    | -------------------------------------------------------------- | -------------------------------------------------------------------------------- |
    | `APP`                                                          | `api`                                                                            |
    | `API_PORT`                                                     | `4000` (o `PORT` de Railway: ajusta `API_PORT` al mismo valor)                   |
-   | `SUPABASE_URL`                                                 | Project URL                                                                      |
-   | `SUPABASE_SERVICE_ROLE_KEY`                                    | service_role key                                                                 |
+   | `DATABASE_URL`                                                 | La cadena **pooled** de Neon                                                     |
+   | `STORAGE_DRIVER` y `S3_*`                                      | Ver paso 2                                                                       |
    | `WEB_ORIGIN`                                                   | `https://cobranza.tudominio.com` (CORS)                                          |
    | `APP_URL`                                                      | La misma URL de la web: se usa para el enlace de pago `{{link}}` de los mensajes |
    | `CRON_SECRET`                                                  | Una cadena larga aleatoria (`openssl rand -hex 32`)                              |
@@ -63,42 +72,44 @@ Orden: **1. Supabase → 2. API → 3. Web → 4. Verificación**. Necesitas el 
 curl -fsS -X POST https://<api>/dunning/run-all -H "X-Cron-Secret: $CRON_SECRET"
 ```
 
-## 3. Web en Vercel
+## 4. Web en Vercel
 
 1. **Add New → Project**, importa el repositorio y fija **Root Directory = `apps/web`**.
 2. _Install Command_: `cd ../.. && pnpm install --frozen-lockfile`
-   _Build Command_: `cd ../.. && pnpm --filter @smart-collections/shared build && pnpm --filter @smart-collections/web build`
+   _Build Command_: `cd ../.. && pnpm --filter "./packages/*" build && pnpm --filter @smart-collections/web build`
 3. Variables de entorno (las `NEXT_PUBLIC_*` se incrustan **al compilar**: si las cambias, vuelve a desplegar):
 
-   | Variable                        | Valor                                                                |
-   | ------------------------------- | -------------------------------------------------------------------- |
-   | `NEXT_PUBLIC_SUPABASE_URL`      | Project URL                                                          |
-   | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | anon key                                                             |
-   | `NEXT_PUBLIC_API_URL`           | `https://<api>` (URL pública del API)                                |
-   | `API_INTERNAL_URL`              | `https://<api>` (en Vercel no hay red interna: el mismo URL público) |
-   | `NEXT_PUBLIC_APP_URL`           | `https://cobranza.tudominio.com`                                     |
+   | Variable                  | Valor                                                                           |
+   | ------------------------- | ------------------------------------------------------------------------------- |
+   | `DATABASE_URL`            | La cadena **pooled** de Neon (cada función serverless abre pocas conexiones)    |
+   | `DATABASE_POOL_MAX`       | `3` (opcional: en serverless conviene un pool pequeño; el pooler multiplexa)    |
+   | `BETTER_AUTH_SECRET`      | `openssl rand -base64 32` (firma las sesiones; **no la cambies** sin necesidad) |
+   | `BETTER_AUTH_URL`         | `https://cobranza.tudominio.com`                                                |
+   | `NEXT_PUBLIC_API_URL`     | `https://<api>` (URL pública del API)                                           |
+   | `API_INTERNAL_URL`        | `https://<api>` (en Vercel no hay red interna: el mismo URL público)            |
+   | `NEXT_PUBLIC_APP_URL`     | `https://cobranza.tudominio.com`                                                |
+   | `STORAGE_DRIVER` y `S3_*` | Ver paso 2 (la web solo firma URLs de lectura)                                  |
 
-   No definas `SUPABASE_INTERNAL_URL` (solo es para Docker local).
+4. Despliega y asigna tu dominio. Actualiza `WEB_ORIGIN`/`APP_URL` del API y `BETTER_AUTH_URL` si el dominio cambió.
 
-4. Despliega y asigna tu dominio. Actualiza `WEB_ORIGIN`/`APP_URL` del API y el _Site URL_ de Supabase si el dominio cambió.
-
-## 4. Verificación posterior al despliegue
+## 5. Verificación posterior al despliegue
 
 - [ ] `https://<api>/health` responde `ok`.
-- [ ] Registro de una cuenta real, onboarding y creación de la organización.
+- [ ] Registro de una cuenta real (`/register`), onboarding y creación de la organización.
 - [ ] Importa `examples/odoo-invoices.csv` (Importar) y revisa el dashboard.
 - [ ] En **Cobranza → Simular ejecución diaria** aparecen mensajes con el enlace de **tu dominio** (`APP_URL`).
-- [ ] Abre un enlace `/pay/<token>`, reporta un pago con comprobante y apruébalo en **Pagos** (prueba el bucket privado y las URLs firmadas).
+- [ ] Abre un enlace `/pay/<token>`, reporta un pago con comprobante y apruébalo en **Pagos** (prueba R2 y las URLs firmadas).
+- [ ] Con el panel abierto, el aviso de un pago nuevo llega en unos 4 segundos (sondeo; no hay Realtime).
 - [ ] **Ejecutar ahora** deja los envíos en el historial (modo simulado) y, con proveedores reales, llegan de verdad.
-- [ ] Revisa la lista de [SECURITY.md](SECURITY.md): claves no expuestas, `Demo1234!` inexistente en producción.
+- [ ] Revisa la lista de [SECURITY.md](SECURITY.md): secretos no expuestos, `Demo1234!` inexistente en producción.
 
 ## Docker Compose (alternativa autoalojada)
 
-`docker compose` levanta **web + API** en contenedores; la base de datos sigue siendo Supabase (local con su CLI o cloud):
+`docker compose` levanta **web + API** en contenedores; la base de datos es la que indique `DATABASE_URL` (Neon, o el Postgres local de `pnpm pg:start`) y los comprobantes van a un volumen compartido (`receipts`):
 
 ```bash
-pnpm db:start && pnpm setup:env      # Supabase local + .env con sus claves
-docker compose up --build            # web :3000, api :4000
+pnpm pg:start && pnpm pg:reset && pnpm setup:env   # Postgres local + .env con DATABASE_URL y BETTER_AUTH_SECRET
+docker compose up --build                          # web :3000, api :4000
 ```
 
-Para apuntar a Supabase Cloud, define en `.env` (raíz): `SUPABASE_URL`, `SUPABASE_INTERNAL_URL` (el mismo), `SUPABASE_SERVICE_ROLE_KEY`, `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `NEXT_PUBLIC_API_URL`, `APP_URL` y `CRON_SECRET`.
+Para apuntar a Neon, define en `.env` (raíz): `DATABASE_URL`, `BETTER_AUTH_SECRET`, `APP_URL`, `NEXT_PUBLIC_API_URL` y `CRON_SECRET` (y `STORAGE_DRIVER=s3` + `S3_*` si prefieres R2 al volumen).

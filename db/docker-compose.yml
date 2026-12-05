@@ -1,4 +1,4 @@
-# Postgres local para desarrollo (sustituye al Supabase local). Uso: pnpm db:start
+# Postgres local para desarrollo, tests y CI. Uso: pnpm pg:start
 name: smart-collections-db
 services:
   db:

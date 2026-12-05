@@ -4,7 +4,5 @@ build
 .next
 coverage
 pnpm-lock.yaml
-supabase/.temp
 manual_proyecto_2_*.md
 .claude
-supabase/config.jsonc

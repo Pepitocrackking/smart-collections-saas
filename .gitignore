@@ -12,10 +12,6 @@ coverage/
 .env.*
 !.env.example
 
-# supabase local
-supabase/.temp/
-supabase/.branches/
-
 # herramientas locales
 .claude/settings.local.json
 .trash/

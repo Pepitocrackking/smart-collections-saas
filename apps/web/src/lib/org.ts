@@ -16,7 +16,7 @@ export type CurrentOrg = {
   payment_methods_info: PaymentMethodsInfo;
 };
 
-/** Ejecuta `fn` como el usuario (transacción con RLS): igual que usar el cliente de Supabase con su sesión. */
+/** Ejecuta `fn` como el usuario (transacción con RLS): RLS aísla por organización según la sesión. */
 export type RunAsUser = <T>(fn: (tx: Tx) => Promise<T>) => Promise<T>;
 
 export const runAs =

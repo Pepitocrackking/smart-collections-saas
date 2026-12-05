@@ -17,15 +17,14 @@ export interface DbOptions {
 export interface Db {
   pool: Pool;
   /**
-   * Equivale al «service role» de Supabase: la conexión del propietario, que se salta RLS. Úsalo solo
+   * La conexión del propietario (en Neon, `neondb_owner`), que se salta RLS. Úsalo solo
    * en el servidor para lo que no es de un usuario (portal público, cron, colas, importaciones ya
    * autorizadas). Nunca con datos que dependan de un identificador que venga del cliente sin validar.
    */
   admin: Database;
   /**
    * Ejecuta `fn` como un usuario autenticado: dentro de una transacción fija `role authenticated` y
-   * las claims del JWT (`auth.uid()`), así que RLS filtra por organización exactamente igual que con
-   * Supabase. Si `fn` lanza, se revierte todo.
+   * las claims del JWT (`auth.uid()`), así que RLS filtra por organización como lo hace en producción. Si `fn` lanza, se revierte todo.
    */
   withUser<T>(userId: string, fn: (tx: Tx) => Promise<T>): Promise<T>;
   close(): Promise<void>;
