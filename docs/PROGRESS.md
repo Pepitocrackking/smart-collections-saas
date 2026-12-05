@@ -3,14 +3,16 @@
 > Léelo primero tras cualquier /clear (la skill `fases` lo indica). Se actualiza en cada tarea.
 
 **Repo:** https://github.com/Pepitocrackking/smart-collections-saas · **Rama:** main
-**Fase actual:** 8 — Dashboard financiero
-**Tarea actual:** 8.1 — Consultas/vistas SQL · estado: PENDIENTE
+**Fase actual:** 9 — Simulador y demo
+**Tarea actual:** 9.1 — Modo dry-run del motor · estado: PENDIENTE
 
 ## Siguiente paso (concreto)
 
-Fase 8, tarea 1: consultas/vistas SQL para las 4 métricas del dashboard (decisión 6 de `docs/DECISIONS.md`), en una migración nueva `supabase/migrations/20261205000011_dashboard_views.sql`, con `security_invoker = true` (las vistas respetan RLS: cada org ve lo suyo) y pgTAP en `supabase/tests/database/dashboard.test.sql`: (1) **total por cobrar** = Σ(`amount_usd − amount_paid_usd`) de facturas no pagadas; (2) **cartera vencida y aging** 0-30 / 31-60 / 61-90 / +90 días (usa `due_date` contra el día de Caracas: `(now() at time zone 'America/Caracas')::date`; mismas fronteras que `agingBucket` de `packages/shared/src/domain.ts`); (3) **recuperación mensual** = cobrado en el mes (suma de `payment_reports.amount_approved_usd` aprobados por mes de `reviewed_at`) ÷ facturado/vencido del mes (define la fórmula en DECISIONS.md: p. ej. cobrado en el mes / saldo pendiente al inicio del mes + facturas emitidas); (4) **proyección semanal** = saldo por cobrar agrupado por semana de vencimiento (próximas 8 semanas + «ya vencido»). Expón funciones `dashboard_summary(p_from date, p_to date)` etc. para los filtros de fecha de 8.5. Luego 8.2 KPIs (`apps/web/src/app/dashboard/page.tsx`, hoy calcula en memoria), 8.3 gráfica de aging y 8.4 proyección con **Recharts** (añadir dependencia y leer la skill `dataviz` antes de escribir código de gráficas), 8.5 recuperación mensual + filtros de fecha, e2e en `apps/web/e2e/dashboard.spec.ts`.
+Fase 9, tarea 1: modo «dry-run» del motor de cobranza (`apps/api/src/dunning/`): reutilizar la evaluación pura (`packages/shared/src/dunning.ts`) y renderizar las plantillas **sin encolar ni enviar** (nada en `message_logs`); endpoint `POST /dunning/simulate` (owner/admin, su org) que devuelva los mensajes que saldrían hoy (factura, deudor, canal, destinatario, texto renderizado, regla). Luego 9.2 UI del simulador (botón «Simular ejecución diaria» en `/dashboard/cobranza`), 9.3 vista previa del portal del cliente (iframe/ruta de `/pay/[token]` de la factura elegida), 9.4 datos demo realistas + usuario demo (seed con pagos aprobados en meses pasados para que la gráfica de recuperación tenga historia: `payment_reports` aprobados con `reviewed_at` anteriores y `amount_approved_usd`).
 
 ## Último avance
+
+2026-12-05 — **Fase 8 COMPLETA** (tag `fase-8`): dashboard con datos reales. SQL `security invoker` (`dashboard_summary/aging/recovery/projection`, `caracas_today`), 6 KPIs, gráficas Recharts de antigüedad, proyección semanal (8 semanas) y recuperación mensual con «Ver tabla» accesible, filtros de fecha (presets + rango personalizado, helpers puros en `shared/dashboard.ts`). Verificado: 73 tests shared, 137 asserts pgTAP, 7 e2e nuevos (`00-dashboard.spec.ts`), lint, prettier, build.
 
 2026-12-05 — **Fase 7 COMPLETA** (tag `fase-7`): CRUD de reglas con vista previa, motor puro (ventana de recuperación y sin duplicados), proveedores (simulado/Evolution/Resend/webhook firmado + `workflows/n8n-collection.json`), cola con reintentos y backoff, contacto del gerente y secreto del webhook protegido por columna, cron `DUNNING_CRON` + `POST /dunning/run` y `/dunning/run-all`, «Ejecutar ahora» e historial de envíos. Verificado: 149 tests api, 64 shared, 108 asserts pgTAP, 30 e2e Playwright, lint, prettier, build. Detalle: CRUD de reglas con vista previa, motor puro, proveedores (simulado/Evolution/Resend/webhook firmado), cola con reintentos y backoff (`message_logs`, `claim_queued_messages`), contacto del gerente y secreto del webhook protegido por columna, cron `DUNNING_CRON` + `POST /dunning/run` y `/dunning/run-all`, botón «Ejecutar ahora» e historial de envíos. Verificado con Evolution simulado (503 → reintento → enviado), 147 tests api, 108 asserts pgTAP, 30 e2e.
 
@@ -34,17 +36,16 @@ Fase 8, tarea 1: consultas/vistas SQL para las 4 métricas del dashboard (decisi
 | 5   | Tasa BCV y portal público de pago            | COMPLETA  |
 | 6   | Conciliación y notificaciones en tiempo real | COMPLETA  |
 | 7   | Motor de cobranza y mensajería               | COMPLETA  |
-| 8   | Dashboard financiero                         | EN CURSO  |
-| 9   | Simulador y demo                             | PENDIENTE |
+| 8   | Dashboard financiero                         | COMPLETA  |
+| 9   | Simulador y demo                             | EN CURSO  |
 | 10  | Pulido y entrega                             | PENDIENTE |
 
 ## Tareas de la fase actual
 
-- [ ] 8.1 Consultas/vistas SQL: total por cobrar, aging, recuperación mensual, proyección semanal
-- [ ] 8.2 KPIs principales
-- [ ] 8.3 Gráfica de antigüedad de saldos (Recharts)
-- [ ] 8.4 Gráfica de proyección de flujo de caja
-- [ ] 8.5 Tasa de recuperación mensual + filtros de fecha
+- [ ] 9.1 Modo dry-run del motor (no envía, devuelve vista previa)
+- [ ] 9.2 UI del simulador con lista de mensajes renderizados
+- [ ] 9.3 Vista previa del portal del cliente desde el simulador
+- [ ] 9.4 Datos demo realistas + usuario demo
 
 ## Cómo correr el proyecto
 
@@ -54,6 +55,7 @@ pnpm lint          # eslint
 pnpm format:check  # prettier
 pnpm --filter @smart-collections/api dev   # API en :4000
 pnpm --filter @smart-collections/api test   # 149 tests
+pnpm --filter @smart-collections/shared test   # 73 tests
 pnpm --filter @smart-collections/api examples:xlsx   # regenera examples/facturas-excel.xlsx
 pnpm --filter @smart-collections/web dev   # web en :3000
 pnpm dev           # shared build + api y web en paralelo
