@@ -4,16 +4,16 @@ Se agrega al final; nunca se reescribe el historial. Formato: fecha · decisión
 
 ## Fase 0 — Respuestas del usuario (2026-12-05)
 
-| # | Tema | Decisión |
-|---|------|----------|
-| 1 | n8n | **No depender de n8n.** El JSON del flujo se incluye en `workflows/n8n-collection.json` solo como adaptador opcional por webhook firmado. |
-| 2 | Mensajería | Envío **directo desde NestJS** con interfaz de proveedores (adapters), cola con reintentos y log de mensajes. |
-| 3 | Proveedores | Por defecto **proveedor simulado** (registra mensajes, sin cuentas). **Evolution API** (WhatsApp) y **Resend** (email) implementados y activables por variables de entorno. |
-| 4 | Bolívares | Portal público calcula Bs con **tasa BCV automática** (API pública), se guarda la tasa por factura/día y el admin puede hacer override manual. |
-| 5 | Stripe | **No.** Solo reporte manual de comprobantes (Zelle, Pago Móvil, transferencia, efectivo). |
-| 6 | Dashboard | **Todas** las métricas: total por cobrar, cartera vencida +30 días (aging 0-30/31-60/61-90/+90), tasa de recuperación mensual, proyección de flujo de caja. |
-| 7 | Supabase | **Local con Supabase CLI en Docker**; migraciones en el repo; luego se apunta a cloud cambiando variables. |
-| 8 | Repo | `smart-collections-saas`, **público**, cuenta GitHub `Pepitocrackking`. Raíz = `d:\proyecto2`. |
+| #   | Tema        | Decisión                                                                                                                                                                    |
+| --- | ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | n8n         | **No depender de n8n.** El JSON del flujo se incluye en `workflows/n8n-collection.json` solo como adaptador opcional por webhook firmado.                                   |
+| 2   | Mensajería  | Envío **directo desde NestJS** con interfaz de proveedores (adapters), cola con reintentos y log de mensajes.                                                               |
+| 3   | Proveedores | Por defecto **proveedor simulado** (registra mensajes, sin cuentas). **Evolution API** (WhatsApp) y **Resend** (email) implementados y activables por variables de entorno. |
+| 4   | Bolívares   | Portal público calcula Bs con **tasa BCV automática** (API pública), se guarda la tasa por factura/día y el admin puede hacer override manual.                              |
+| 5   | Stripe      | **No.** Solo reporte manual de comprobantes (Zelle, Pago Móvil, transferencia, efectivo).                                                                                   |
+| 6   | Dashboard   | **Todas** las métricas: total por cobrar, cartera vencida +30 días (aging 0-30/31-60/61-90/+90), tasa de recuperación mensual, proyección de flujo de caja.                 |
+| 7   | Supabase    | **Local con Supabase CLI en Docker**; migraciones en el repo; luego se apunta a cloud cambiando variables.                                                                  |
+| 8   | Repo        | `smart-collections-saas`, **público**, cuenta GitHub `Pepitocrackking`. Raíz = `d:\proyecto2`.                                                                              |
 
 ## Defaults técnicos elegidos por Claude (el usuario dio autorización total)
 

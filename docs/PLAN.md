@@ -3,7 +3,9 @@
 Cada fase termina con algo que corre y se verifica. Cada tarea = un commit `fase-N/tarea-M: ...`. Estado vivo en `docs/PROGRESS.md`.
 
 ## Fase 1 — Fundaciones del monorepo
+
 **Terminado cuando:** `pnpm install && pnpm build` pasa, `docker compose up` y `supabase start` levantan, web en :3000 y api en :4000 responden.
+
 1. Workspace pnpm, tsconfig base, eslint/prettier, `.gitignore`, `.env.example`.
 2. `apps/api`: NestJS + `@nestjs/schedule` + endpoint `/health`.
 3. `apps/web`: Next.js (App Router) + TypeScript + Tailwind + página base.
@@ -12,7 +14,9 @@ Cada fase termina con algo que corre y se verifica. Cada tarea = un commit `fase
 6. GitHub Actions: install + lint + build + test.
 
 ## Fase 2 — Base de datos multi-tenant
+
 **Terminado cuando:** `supabase db reset` aplica migraciones + seed y los tests de RLS demuestran aislamiento entre organizaciones.
+
 1. Migración: `organizations`, `organization_members`, `debtors`, `invoices`, `payment_reports` (del manual) + `dunning_rules`, `message_logs`, `exchange_rates`.
 2. Índices, constraints (estados válidos), triggers (`updated_at`, token público).
 3. Políticas RLS por organización y helper `is_org_member()`.
@@ -21,7 +25,9 @@ Cada fase termina con algo que corre y se verifica. Cada tarea = un commit `fase
 6. Tests de RLS (org A no ve datos de org B).
 
 ## Fase 3 — Auth y panel base
+
 **Terminado cuando:** un usuario se registra, crea su organización y gestiona deudores y facturas desde el panel.
+
 1. Supabase Auth en web (login/registro/logout, middleware de sesión).
 2. Onboarding: crear organización + datos de pago (Zelle, Pago Móvil, transferencia).
 3. Layout del dashboard (sidebar, estados vacíos, diseño responsive).
@@ -30,7 +36,9 @@ Cada fase termina con algo que corre y se verifica. Cada tarea = un commit `fase
 6. Configuración de la organización.
 
 ## Fase 4 — Importación masiva CSV/Excel
+
 **Terminado cuando:** se sube un archivo de ejemplo (Saint/Odoo/Excel) y se crean deudores+facturas con reporte de errores por fila.
+
 1. Parser CSV/XLSX en el API (con límites de tamaño).
 2. Mapeo de columnas en UI + vista previa.
 3. Validación fila a fila, deduplicación por número de factura.
@@ -38,7 +46,9 @@ Cada fase termina con algo que corre y se verifica. Cada tarea = un commit `fase
 5. Archivos de ejemplo + tests.
 
 ## Fase 5 — Tasa BCV y portal público de pago
+
 **Terminado cuando:** `/pay/:token` muestra el desglose USD/Bs, copia datos bancarios con un clic y permite subir comprobante sin cuenta.
+
 1. Servicio de tasa BCV (API pública, caché diario, fallback + override manual) en `exchange_rates`.
 2. Endpoint público por token (solo lectura de lo necesario).
 3. Página `/pay/[token]` con desglose, métodos de pago y botón copiar.
@@ -46,14 +56,18 @@ Cada fase termina con algo que corre y se verifica. Cada tarea = un commit `fase
 5. Rate limiting y protección anti-abuso del portal.
 
 ## Fase 6 — Conciliación y notificaciones en tiempo real
+
 **Terminado cuando:** un reporte de pago aparece al instante en el panel y se aprueba/rechaza con un clic actualizando la factura.
+
 1. Bandeja de reportes pendientes con vista del comprobante (URL firmada).
 2. Aprobar/rechazar (maneja pagos parciales y estado `paid`/`in_review`).
 3. Supabase Realtime: toast + contador de pendientes.
 4. Historial/auditoría por factura.
 
 ## Fase 7 — Motor de cobranza y mensajería
+
 **Terminado cuando:** el cron diario evalúa facturas, genera los mensajes correctos según la cadencia y los envía por el proveedor configurado, con log y reintentos.
+
 1. CRUD de reglas escalonadas (`dunning_rules`: −3, 0, +3, +7 días, canal, plantilla).
 2. Motor puro de evaluación (testeado): qué regla aplica a cada factura hoy, sin duplicar envíos.
 3. Interfaz de proveedores + `SimulatedProvider`.
@@ -64,7 +78,9 @@ Cada fase termina con algo que corre y se verifica. Cada tarea = un commit `fase
 8. Cron `@nestjs/schedule` diario + endpoint manual de ejecución.
 
 ## Fase 8 — Dashboard financiero
+
 **Terminado cuando:** el dashboard muestra las 4 métricas con datos reales.
+
 1. Consultas/vistas SQL: total por cobrar, aging, recuperación mensual, proyección semanal.
 2. KPIs principales.
 3. Gráfica de antigüedad de saldos (Recharts).
@@ -72,14 +88,18 @@ Cada fase termina con algo que corre y se verifica. Cada tarea = un commit `fase
 5. Tasa de recuperación mensual + filtros de fecha.
 
 ## Fase 9 — Simulador y demo
+
 **Terminado cuando:** el botón "Simular ejecución diaria" muestra los mensajes que saldrían hoy y el portal tal como lo ve el cliente.
+
 1. Modo "dry-run" del motor (no envía, devuelve vista previa).
 2. UI del simulador con lista de mensajes renderizados.
 3. Vista previa del portal del cliente desde el simulador.
 4. Datos demo realistas + usuario demo.
 
 ## Fase 10 — Pulido y entrega
+
 **Terminado cuando:** un tercero puede clonar el repo y tener todo corriendo con el README.
+
 1. README con arquitectura, capturas y guía rápida.
 2. Docker Compose completo y `.env.example` documentados.
 3. Tests e2e del flujo principal (importar → recordar → pagar → conciliar).
