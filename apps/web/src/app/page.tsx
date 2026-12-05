@@ -1,3 +1,5 @@
+import { healthResponseSchema } from "@smart-collections/shared";
+
 export const dynamic = "force-dynamic";
 
 type ApiStatus = { ok: boolean; detail: string };
@@ -10,8 +12,10 @@ async function checkApi(): Promise<ApiStatus> {
       signal: AbortSignal.timeout(2000),
     });
     if (!res.ok) return { ok: false, detail: `HTTP ${res.status}` };
-    const body = (await res.json()) as { status: string };
-    return { ok: body.status === "ok", detail: body.status };
+    const body = healthResponseSchema.safeParse(await res.json());
+    return body.success
+      ? { ok: true, detail: body.data.status }
+      : { ok: false, detail: "respuesta inválida" };
   } catch {
     return { ok: false, detail: "sin conexión" };
   }
