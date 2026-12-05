@@ -4,7 +4,7 @@
 
 **Repo:** https://github.com/Pepitocrackking/smart-collections-saas · **Rama:** main
 **Fase actual:** 6 — Conciliación y notificaciones en tiempo real
-**Tarea actual:** 6.2 — Aprobar/rechazar · estado: PENDIENTE
+**Tarea actual:** 6.3 — Realtime · estado: PENDIENTE
 
 ## Siguiente paso (concreto)
 
@@ -37,7 +37,7 @@ Fase 6, tarea 1: bandeja de reportes en `/dashboard/pagos` (nueva entrada en `ap
 ## Tareas de la fase actual
 
 - [x] 6.1 Bandeja de reportes pendientes con vista del comprobante (URL firmada)
-- [ ] 6.2 Aprobar/rechazar (pagos parciales, estado `paid`/`in_review`)
+- [x] 6.2 Aprobar/rechazar (pagos parciales, estado `paid`/`in_review`)
 - [ ] 6.3 Supabase Realtime: toast + contador de pendientes
 - [ ] 6.4 Historial/auditoría por factura
 

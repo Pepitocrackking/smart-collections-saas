@@ -356,6 +356,7 @@ export type Database = {
       };
       payment_reports: {
         Row: {
+          amount_approved_usd: number | null;
           amount_original: number | null;
           amount_reported: number;
           created_at: string;
@@ -374,6 +375,7 @@ export type Database = {
         };
         ComputedFields: never;
         Insert: {
+          amount_approved_usd?: number | null;
           amount_original?: number | null;
           amount_reported: number;
           created_at?: string;
@@ -391,6 +393,7 @@ export type Database = {
           status?: string;
         };
         Update: {
+          amount_approved_usd?: number | null;
           amount_original?: number | null;
           amount_reported?: number;
           created_at?: string;
@@ -425,6 +428,10 @@ export type Database = {
       has_org_role: { Args: { p_org: string; p_roles: string[] }; Returns: boolean };
       import_invoices: { Args: { p_org: string; p_rows: Json }; Returns: Json };
       is_org_member: { Args: { p_org: string }; Returns: boolean };
+      review_payment_report: {
+        Args: { p_amount_usd?: number; p_approve: boolean; p_note?: string; p_report_id: string };
+        Returns: Json;
+      };
       submit_payment_report: {
         Args: {
           p_amount_original: number;

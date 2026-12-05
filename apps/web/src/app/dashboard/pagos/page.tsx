@@ -8,7 +8,8 @@ import {
   type PaymentReportStatus,
 } from "@smart-collections/shared";
 import { EmptyState, PageHeader } from "@/components/ui/misc";
-import { requireOrg } from "@/lib/org";
+import { ReviewControls } from "@/components/review-controls";
+import { canWrite, requireOrg } from "@/lib/org";
 
 export const metadata = { title: "Pagos reportados · Smart Collections" };
 
@@ -41,7 +42,8 @@ export default async function PaymentsPage({
       ? "todos"
       : "pending_approval";
 
-  const { supabase } = await requireOrg();
+  const { supabase, role } = await requireOrg();
+  const canReview = canWrite(role);
   let query = supabase
     .from("payment_reports")
     .select(
@@ -94,6 +96,7 @@ export default async function PaymentsPage({
                 <th className="px-4 py-3 text-right">Monto</th>
                 <th className="px-4 py-3">Comprobante</th>
                 <th className="px-4 py-3">Estado</th>
+                {canReview && <th className="px-4 py-3">Revisión</th>}
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -162,6 +165,21 @@ export default async function PaymentsPage({
                         <p className="mt-1 max-w-48 text-xs text-slate-500">{r.review_note}</p>
                       )}
                     </td>
+                    {canReview && (
+                      <td className="px-4 py-3">
+                        {status === "pending_approval" && inv ? (
+                          <ReviewControls
+                            reportId={r.id}
+                            amountUsd={Number(r.amount_reported)}
+                            maxUsd={Number(inv.amount_usd) - Number(inv.amount_paid_usd)}
+                          />
+                        ) : r.reviewed_at ? (
+                          <span className="text-xs text-slate-500">
+                            {when.format(new Date(r.reviewed_at))}
+                          </span>
+                        ) : null}
+                      </td>
+                    )}
                   </tr>
                 );
               })}
