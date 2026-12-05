@@ -37,3 +37,7 @@ Se agrega al final; nunca se reescribe el historial. Formato: fecha · decisión
 - 2026-12-05 · **RLS**: lectura para cualquier miembro; escritura solo `owner/admin`; `viewer` solo lee. `payment_reports` e inserciones del portal, `message_logs` y tasa BCV global solo por service role (API). `anon` sin acceso a tablas.
 - 2026-12-05 · **Storage** `payment_receipts`: privado, 5 MB, jpeg/png/webp/pdf, ruta `{org_id}/{invoice_id}/archivo`; lectura vía policy de miembros (URL firmada), subida solo service role.
 - 2026-12-05 · **Tests de RLS en pgTAP** (`supabase/tests/database`, `pnpm db:test`) en vez de tests JS: corren dentro de la BD sin dependencias.
+- 2026-12-05 · **Auth web**: `@supabase/ssr` con sesión por cookies; `src/proxy.ts` (Next 16 renombró middleware) refresca sesión con `getClaims()` y redirige; las páginas validan con `getUser()`. Formularios = Server Actions + `useActionState`, validación con zod de `packages/shared`; la autorización real la hace RLS (las acciones solo dan mensajes amigables según rol).
+- 2026-12-05 · **Organización activa = la primera membresía del usuario** (sin selector multi-org por ahora).
+- 2026-12-05 · **Estado efectivo de factura**: una `pending` con fecha pasada se muestra `overdue` en la UI sin esperar al cron (lógica pura en `shared`, testeada).
+- 2026-12-05 · **Tests e2e con Playwright** (`apps/web/e2e`, puerto 3100) contra Supabase local + seed; corren en un job `e2e` de CI. Teléfonos se normalizan a `+58…`/internacional.

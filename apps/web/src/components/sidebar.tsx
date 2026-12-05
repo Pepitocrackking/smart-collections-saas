@@ -1,0 +1,35 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+
+const LINKS = [
+  { href: "/dashboard", label: "Resumen", exact: true },
+  { href: "/dashboard/deudores", label: "Deudores" },
+  { href: "/dashboard/facturas", label: "Facturas" },
+  { href: "/dashboard/configuracion", label: "Configuración" },
+];
+
+export function Sidebar({ children }: { children?: React.ReactNode }) {
+  const pathname = usePathname();
+  return (
+    <nav aria-label="Principal" className="flex gap-1 overflow-x-auto md:flex-col">
+      {LINKS.map((l) => {
+        const active = l.exact ? pathname === l.href : pathname.startsWith(l.href);
+        return (
+          <Link
+            key={l.href}
+            href={l.href}
+            aria-current={active ? "page" : undefined}
+            className={`whitespace-nowrap rounded-md px-3 py-2 text-sm font-medium transition ${
+              active ? "bg-indigo-50 text-indigo-700" : "text-slate-600 hover:bg-slate-100"
+            }`}
+          >
+            {l.label}
+          </Link>
+        );
+      })}
+      {children}
+    </nav>
+  );
+}

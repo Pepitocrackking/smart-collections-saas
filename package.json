@@ -21,7 +21,9 @@
     "db:status": "npx supabase status",
     "docker:up": "docker compose up --build",
     "docker:down": "docker compose down",
-    "db:test": "npx supabase test db"
+    "db:test": "npx supabase test db",
+    "setup:env": "node scripts/setup-env.mjs",
+    "db:types": "npx supabase gen types typescript --local > apps/web/src/lib/database.types.ts"
   },
   "devDependencies": {
     "@eslint/js": "^9.0.0",

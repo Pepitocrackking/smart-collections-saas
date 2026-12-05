@@ -42,3 +42,27 @@ jobs:
       # Aplica migraciones + seed y corre los tests de RLS (pgTAP)
       - run: npx --yes supabase@latest start -x studio,imgproxy,vector,edge-runtime,logflare,mailpit
       - run: npx --yes supabase@latest test db
+
+  e2e:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.14.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: npx --yes supabase@latest start -x studio,imgproxy,vector,edge-runtime,logflare,mailpit
+      - run: pnpm setup:env
+      - run: pnpm --filter @smart-collections/shared build
+      - run: pnpm --filter @smart-collections/web build
+      - run: pnpm --filter @smart-collections/web exec playwright install --with-deps chromium
+      - run: pnpm --filter @smart-collections/web e2e
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-traces
+          path: apps/web/test-results

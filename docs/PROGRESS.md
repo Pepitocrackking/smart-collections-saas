@@ -3,16 +3,16 @@
 > Léelo primero tras cualquier /clear (la skill `fases` lo indica). Se actualiza en cada tarea.
 
 **Repo:** https://github.com/Pepitocrackking/smart-collections-saas · **Rama:** main
-**Fase actual:** 3 — Auth y panel base
-**Tarea actual:** 3.1 — Supabase Auth en web · estado: EN CURSO
+**Fase actual:** 4 — Importación masiva CSV/Excel
+**Tarea actual:** 4.1 — Parser CSV/XLSX en el API · estado: PENDIENTE
 
 ## Siguiente paso (concreto)
 
-Fase 3: instalar `@supabase/ssr` y `@supabase/supabase-js` en `apps/web`; clientes server/browser, middleware de sesión (en Next 16 se llama `proxy.ts`), login/registro/logout. Supabase local ya con seed: usuario `demo@smartcollections.test` / `Demo1234!` (owner de Distribuidora Andina), `viewer@...` y `otro@...` (org Delta).
+Fase 4, tarea 4.1: en `apps/api` agregar módulo `imports` con parser CSV/XLSX (límite de tamaño y de filas), endpoint `POST /imports/preview` (multipart, autenticado con el JWT de Supabase del usuario → derivar org) que devuelva cabeceras + primeras filas. Falta aún en el API: validar JWT de Supabase (guard) y cliente Supabase (`SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` ya están en `apps/api/.env` vía `pnpm setup:env`). El mapeo de columnas y la vista previa van en la web (`/dashboard/importar`).
 
 ## Último avance
 
-2026-12-05 — **Fase 2 COMPLETA** (tag `fase-2`): 4 migraciones (tablas, índices/triggers, RLS, storage), seed demo y 24 tests pgTAP de aislamiento (`pnpm db:test`) en verde; job `database` en CI.
+2026-12-05 — **Fase 3 COMPLETA** (tag `fase-3`): Auth (login/registro/logout + `proxy.ts`), onboarding de organización, layout con sidebar, CRUD de deudores y facturas (estado efectivo, enlace de pago, marcar pagada), configuración. 8 tests e2e Playwright + 11 unitarios de shared en verde.
 
 ## Fases
 
@@ -32,12 +32,11 @@ Fase 3: instalar `@supabase/ssr` y `@supabase/supabase-js` en `apps/web`; client
 
 ## Tareas de la fase actual
 
-- [ ] 3.1 Supabase Auth en web (login/registro/logout, middleware)
-- [ ] 3.2 Onboarding: crear organización + datos de pago
-- [ ] 3.3 Layout del dashboard
-- [ ] 3.4 CRUD de deudores
-- [ ] 3.5 CRUD de facturas
-- [ ] 3.6 Configuración de la organización
+- [ ] 4.1 Parser CSV/XLSX en el API (con límites de tamaño)
+- [ ] 4.2 Mapeo de columnas en UI + vista previa
+- [ ] 4.3 Validación fila a fila, deduplicación por número de factura
+- [ ] 4.4 Importación transaccional y resumen (creadas / omitidas / con error)
+- [ ] 4.5 Archivos de ejemplo + tests
 
 ## Cómo correr el proyecto
 
@@ -52,6 +51,9 @@ pnpm dev           # shared build + api y web en paralelo
 pnpm db:start      # Supabase local (API :55321, DB :55322, Studio :55323)
 pnpm db:reset      # aplica migraciones + seed
 pnpm db:test       # tests pgTAP de RLS
+pnpm setup:env     # genera apps/web/.env.local y apps/api/.env desde Supabase local
+pnpm db:types      # regenera apps/web/src/lib/database.types.ts
+pnpm --filter @smart-collections/web build && pnpm --filter @smart-collections/web e2e   # e2e (puerto 3100, requiere db:start + seed)
 pnpm docker:up     # web + api en Docker
 ```
 

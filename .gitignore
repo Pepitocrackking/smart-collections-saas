@@ -20,3 +20,7 @@ supabase/.branches/
 .claude/settings.local.json
 .trash/
 synced/
+
+# playwright
+test-results/
+playwright-report/
