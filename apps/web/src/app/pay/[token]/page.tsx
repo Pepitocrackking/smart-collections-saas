@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { formatBs, formatUsd, type PublicInvoiceView } from "@smart-collections/shared";
 import { CopyButton } from "@/components/copy-button";
+import { PaymentReportForm } from "@/components/payment-report-form";
 import { StatusBadge } from "@/components/ui/misc";
 import { fetchPublicInvoice } from "@/lib/portal-api";
 
@@ -197,6 +198,21 @@ export default async function PayPage({ params }: { params: Promise<{ token: str
         <section aria-label="Cómo pagar" className="flex flex-col gap-3">
           <h2 className="text-lg font-semibold">Cómo pagar</h2>
           <PaymentMethods methods={inv.paymentMethods} />
+        </section>
+      )}
+
+      {!settled && (
+        <section aria-label="Reportar pago" className="flex flex-col gap-3">
+          <h2 className="text-lg font-semibold">¿Ya pagaste?</h2>
+          <p className="text-sm text-slate-600">
+            Cuéntanos los datos de tu pago para que la empresa lo verifique. No necesitas crear una
+            cuenta.
+          </p>
+          <PaymentReportForm
+            token={token}
+            balanceUsd={inv.balanceUsd}
+            rateBs={inv.rate?.rateBs ?? null}
+          />
         </section>
       )}
     </main>

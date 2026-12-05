@@ -356,12 +356,15 @@ export type Database = {
       };
       payment_reports: {
         Row: {
+          amount_original: number | null;
           amount_reported: number;
           created_at: string;
+          currency: string;
           id: string;
           invoice_id: string;
           method: string;
           org_id: string;
+          rate_bs: number | null;
           receipt_image_path: string | null;
           reference_number: string;
           review_note: string | null;
@@ -371,12 +374,15 @@ export type Database = {
         };
         ComputedFields: never;
         Insert: {
+          amount_original?: number | null;
           amount_reported: number;
           created_at?: string;
+          currency?: string;
           id?: string;
           invoice_id: string;
           method: string;
           org_id: string;
+          rate_bs?: number | null;
           receipt_image_path?: string | null;
           reference_number: string;
           review_note?: string | null;
@@ -385,12 +391,15 @@ export type Database = {
           status?: string;
         };
         Update: {
+          amount_original?: number | null;
           amount_reported?: number;
           created_at?: string;
+          currency?: string;
           id?: string;
           invoice_id?: string;
           method?: string;
           org_id?: string;
+          rate_bs?: number | null;
           receipt_image_path?: string | null;
           reference_number?: string;
           review_note?: string | null;
@@ -416,6 +425,19 @@ export type Database = {
       has_org_role: { Args: { p_org: string; p_roles: string[] }; Returns: boolean };
       import_invoices: { Args: { p_org: string; p_rows: Json }; Returns: Json };
       is_org_member: { Args: { p_org: string }; Returns: boolean };
+      submit_payment_report: {
+        Args: {
+          p_amount_original: number;
+          p_amount_usd: number;
+          p_currency: string;
+          p_invoice_id: string;
+          p_method: string;
+          p_rate_bs: number;
+          p_receipt_path: string;
+          p_reference: string;
+        };
+        Returns: string;
+      };
       try_uuid: { Args: { p_text: string }; Returns: string };
     };
     Enums: {

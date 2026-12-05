@@ -56,3 +56,70 @@ test("portal: enlace inexistente o mal formado muestra 'Enlace no válido'", asy
     await expect(page.getByRole("heading", { name: "Enlace no válido" })).toBeVisible();
   }
 });
+
+const PNG_1PX = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+  "base64",
+);
+
+test("portal: el cliente reporta un pago en Bs con comprobante y la factura pasa a en revisión", async ({
+  page,
+}) => {
+  const number = `PAY-${Date.now()}`;
+  await login(page, "demo@smartcollections.test");
+  await page.goto("/dashboard/facturas/nuevo");
+  await page.getByLabel("Deudor").selectOption({ label: "Abastos El Sol C.A." });
+  await page.getByLabel("Número de factura").fill(number);
+  await page.getByLabel("Monto (USD)").fill("200");
+  await page.getByLabel("Fecha de vencimiento").fill("2030-01-15");
+  await page.getByRole("button", { name: "Guardar factura" }).click();
+  await expect(page).toHaveURL(/\/dashboard\/facturas$/);
+  await page.getByRole("link", { name: number }).click();
+  const path = new URL((await page.locator("p.break-all").first().innerText()).trim()).pathname;
+  await page.context().clearCookies();
+
+  await page.goto(path);
+  await expect(page.getByTestId("balance-usd")).toHaveText("$200.00");
+  const form = page.getByRole("form", { name: "Reportar pago" });
+
+  // Validaciones del lado del cliente: archivo de tipo no permitido
+  await form.getByLabel("Método de pago").selectOption("pago_movil");
+  await form.getByLabel("Número de referencia").fill("00998877");
+  await form.getByLabel(/Comprobante/).setInputFiles({
+    name: "virus.exe",
+    mimeType: "application/x-msdownload",
+    buffer: Buffer.from("MZ"),
+  });
+  await form.getByRole("button", { name: /enviar reporte/ }).click();
+  await expect(page.getByText("El comprobante debe ser JPG, PNG, WebP o PDF.")).toBeVisible();
+
+  // Monto sugerido en Bs = 200 × 48,5 = 9700,00; pago parcial de 4.850,00 Bs = 100 USD
+  await expect(form.getByLabel(/Monto pagado/)).toHaveValue("9700.00");
+  await form.getByLabel(/Monto pagado/).fill("4.850,00");
+  await form.getByLabel(/Comprobante/).setInputFiles({
+    name: "pago.png",
+    mimeType: "image/png",
+    buffer: PNG_1PX,
+  });
+  await form.getByRole("button", { name: /enviar reporte/ }).click();
+  await expect(page.getByText("Recibimos tu reporte de pago")).toBeVisible();
+
+  // El portal ahora muestra "en revisión"
+  await page.reload();
+  await expect(page.getByText("Recibimos un reporte de pago y está en revisión")).toBeVisible();
+
+  // Mismo número de referencia → rechazado
+  await page
+    .getByRole("form", { name: "Reportar pago" })
+    .getByLabel("Método de pago")
+    .selectOption("zelle");
+  await page.getByLabel("Número de referencia").fill("00998877");
+  await page.getByLabel(/Monto pagado/).fill("1");
+  await page.getByRole("button", { name: /enviar reporte/ }).click();
+  await expect(page.getByText("Ya recibimos un reporte con esa referencia")).toBeVisible();
+
+  // En el panel la factura aparece "En revisión"
+  await login(page, "demo@smartcollections.test");
+  await page.goto("/dashboard/facturas");
+  await expect(page.getByRole("row", { name: new RegExp(number) })).toContainText("En revisión");
+});

@@ -28,7 +28,7 @@ const isoDate = z
   .refine((v) => !Number.isNaN(Date.parse(v)), "Fecha inválida");
 
 export const invoiceInputSchema = z.object({
-  debtor_id: z.string({ error: "Selecciona un deudor" }).uuid("Selecciona un deudor"),
+  debtor_id: z.guid("Selecciona un deudor"),
   invoice_number: z.string({ error: "Requerido" }).trim().min(1, "Requerido").max(60),
   amount_usd: z.coerce
     .number({ error: "Monto inválido" })

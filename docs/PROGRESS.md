@@ -4,7 +4,7 @@
 
 **Repo:** https://github.com/Pepitocrackking/smart-collections-saas · **Rama:** main
 **Fase actual:** 5 — Tasa BCV y portal público de pago
-**Tarea actual:** 5.4 — Reporte de pago + comprobante · estado: PENDIENTE
+**Tarea actual:** 5.5 — Rate limiting y anti-abuso · estado: PENDIENTE
 
 ## Siguiente paso (concreto)
 
@@ -37,7 +37,7 @@ Fase 5, tarea 2: módulo `apps/api/src/portal/` con `GET /public/invoices/:token
 - [x] 5.1 Servicio de tasa BCV (API pública, caché diario, fallback + override manual)
 - [x] 5.2 Endpoint público por token (solo lectura de lo necesario)
 - [x] 5.3 Página `/pay/[token]` con desglose, métodos de pago y botón copiar
-- [ ] 5.4 Formulario de reporte de pago + subida de comprobante a Storage privado
+- [x] 5.4 Formulario de reporte de pago + subida de comprobante a Storage privado
 - [ ] 5.5 Rate limiting y protección anti-abuso del portal
 
 ## Cómo correr el proyecto
