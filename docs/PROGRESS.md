@@ -4,13 +4,15 @@
 
 **Repo:** https://github.com/Pepitocrackking/smart-collections-saas · **Rama:** main
 **Fase actual:** 11 — Migración de Supabase a Neon
-**Tarea actual:** 11.1 — Postgres local + migraciones propias · estado: EN CURSO
+**Tarea actual:** 11.2 — Capa de datos `packages/db` · estado: PENDIENTE
 
 ## Siguiente paso (concreto)
 
-Fase 11 (ver `docs/PLAN.md` y la sección «Fase 11» de `docs/DECISIONS.md`). Tarea 11.1: crear `db/` (mover `supabase/migrations`, `seed.sql`, `tests/database`, `demo`) y una imagen Docker de Postgres 17 + pgTAP con un rol no-superusuario con CREATEROLE (para imitar Neon); migración 0 con el shim `auth` (`auth.users`, `auth.uid()`, `auth.jwt()`) y roles `anon/authenticated/service_role`; quitar la migración de Storage; runner `scripts/db.mjs` (`reset|migrate|seed|test|demo`); pgTAP en verde sobre Postgres plano. El stack Supabase local (`pnpm db:start`) sigue funcionando hasta la tarea 11.8: no se rompe `main` en el camino.
+Tarea 11.2: crear el paquete `packages/db` (`@smart-collections/db`): `drizzle-orm` + `pg`; esquema Drizzle introspectado de `db/` (`drizzle-kit pull` contra `postgresql://app:app@127.0.0.1:55432/smartcollections`, `pnpm pg:start && pnpm pg:reset` primero) incluyendo el esquema `auth`; `createDb(url)` con Pool; `db.admin` = conexión del propietario sin `set role` (equivale al service role); `db.withUser(userId, fn)` = transacción con `set local role authenticated` + `set_config('request.jwt.claims', …, true)` (RLS activa, igual que los pgTAP); helpers para llamar las funciones SQL (`import_invoices`, `submit_payment_report`, `review_payment_report`, `enqueue_messages`, `claim_queued_messages`, `dashboard_*`). Tests Jest contra el Postgres local: `withUser` aísla organizaciones y `admin` las ve todas. Todavía NO se toca web ni API (siguen con Supabase hasta 11.4/11.5).
 
 ## Último avance
+
+2026-12-05 — **Tarea 11.1**: Postgres 17 + pgTAP en Docker (`db/docker`, `pnpm pg:start`) con rol `app` no superusuario (imita a `neondb_owner`); `db/migrations` = las 11 migraciones sin Storage/Realtime + `00000000000000_platform.sql` (roles, esquema `auth` con tablas de Better Auth, `auth.uid()/jwt()/role()`, privilegios por defecto); `scripts/db.mjs` (`migrate|seed|demo|reset|test`) con `pg`, apto también para Neon; pgTAP en esquema `tap`. 140 aserciones en verde (142 − 2 de storage). `supabase/` sigue intacto hasta 11.8.
 
 2026-12-05 — **Fase 10 COMPLETA y release `v1.0.0`**: README con arquitectura (diagrama Mermaid), capturas y guía rápida; `docs/DEPLOY.md` (Supabase Cloud + Railway + Vercel) y `docs/SECURITY.md`; revisión de seguridad con correcciones (funciones de trigger sin `EXECUTE` para anon/authenticated, `helmet`, cabeceras y `no-referrer` en el portal, rate limit en `/dunning/*`, override de `uuid`) vigiladas por `security.test.sql`; Docker Compose verificado de punta a punta (login, dashboard, simulador y portal dentro de contenedores) con `SUPABASE_INTERNAL_URL`; e2e del flujo completo importar → recordar → pagar → conciliar. Verificado: 153 tests api, 73 shared, 142 asserts pgTAP, 41 e2e, lint, prettier, build.
 
@@ -46,7 +48,7 @@ Fase 11 (ver `docs/PLAN.md` y la sección «Fase 11» de `docs/DECISIONS.md`). T
 
 ## Tareas de la fase actual
 
-- [ ] 11.1 Postgres local (Docker) + migraciones propias + shim `auth`; pgTAP en verde
+- [x] 11.1 Postgres local (Docker) + migraciones propias + shim `auth`; pgTAP en verde
 - [ ] 11.2 Capa de datos `packages/db` (Drizzle, `withUser`, `admin`)
 - [ ] 11.3 Auth con Better Auth + `AuthGuard` por sesión
 - [ ] 11.4 Web: de supabase-js a Drizzle
@@ -67,7 +69,11 @@ pnpm --filter @smart-collections/shared test   # 73 tests
 pnpm --filter @smart-collections/api examples:xlsx   # regenera examples/facturas-excel.xlsx
 pnpm --filter @smart-collections/web dev   # web en :3000
 pnpm dev           # shared build + api y web en paralelo
-pnpm db:start      # Supabase local (API :55321, DB :55322, Studio :55323)
+pnpm pg:start      # (Fase 11) Postgres 17 + pgTAP en Docker, puerto 55432
+pnpm pg:reset      # recrea la base: migraciones + seed
+pnpm pg:test       # pgTAP (140 aserciones)
+pnpm pg:demo       # datos demo sobre Postgres plano
+pnpm db:start      # Supabase local (se retira en 11.8) (API :55321, DB :55322, Studio :55323)
 pnpm db:reset      # aplica migraciones + seed
 pnpm db:demo       # (opcional) carga datos demo realistas: presentacion@smartcollections.test / Demo1234!
 pnpm db:test       # tests pgTAP (RLS, importación, pagos, historial)

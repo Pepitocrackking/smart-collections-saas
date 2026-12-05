@@ -24,13 +24,22 @@
     "db:test": "npx supabase test db",
     "setup:env": "node scripts/setup-env.mjs",
     "db:demo": "node scripts/db-demo.mjs",
-    "db:types": "npx supabase gen types typescript --local > apps/web/src/lib/database.types.ts"
+    "db:types": "npx supabase gen types typescript --local > apps/web/src/lib/database.types.ts",
+    "pg:start": "docker compose -f db/docker-compose.yml up -d --build --wait",
+    "pg:stop": "docker compose -f db/docker-compose.yml down",
+    "pg:reset": "node scripts/db.mjs reset",
+    "pg:migrate": "node scripts/db.mjs migrate",
+    "pg:seed": "node scripts/db.mjs seed",
+    "pg:demo": "node scripts/db.mjs demo",
+    "pg:test": "node scripts/db.mjs test"
   },
   "devDependencies": {
     "@eslint/js": "^9.0.0",
+    "@types/pg": "^8.23.1",
     "eslint": "^9.0.0",
     "eslint-config-prettier": "^10.0.0",
     "globals": "^16.0.0",
+    "pg": "^8.23.1",
     "prettier": "^3.3.0",
     "typescript": "^5.6.0",
     "typescript-eslint": "^8.0.0"

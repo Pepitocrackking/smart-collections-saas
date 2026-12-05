@@ -1,0 +1,21 @@
+# Postgres local para desarrollo (sustituye al Supabase local). Uso: pnpm db:start
+name: smart-collections-db
+services:
+  db:
+    build: ./docker
+    container_name: smart-collections-db
+    environment:
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "55432:5432"
+    volumes:
+      - dbdata:/var/lib/postgresql/data
+      - ./docker/init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
+      - ./tests:/db/tests:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d smartcollections"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+volumes:
+  dbdata:
