@@ -4,16 +4,16 @@
 
 **Repo:** https://github.com/Pepitocrackking/smart-collections-saas · **Rama:** main
 **Fase actual:** 4 — Importación masiva CSV/Excel
-**Tarea actual:** 4.2 — Mapeo de columnas en UI + vista previa · estado: PENDIENTE
+**Tarea actual:** 4.3 — Validación fila a fila y deduplicación · estado: PENDIENTE
 
 ## Siguiente paso (concreto)
 
-Fase 4, tarea 4.2: en la web, página `/dashboard/importar` (enlace en el sidebar): subir archivo → `POST {API_URL}/imports/preview` (multipart, campo `file`, cabecera `Authorization: Bearer <access_token de Supabase>`; hay que llamarlo desde el navegador o un route handler, la URL pública del API es `NEXT_PUBLIC_API_URL`/`API_INTERNAL_URL`) → mostrar vista previa + selects de mapeo de columnas (deudor, tax_id, email, teléfono, nº factura, monto, moneda, emisión, vencimiento, descripción) con autodetección por nombre de cabecera. Tipos y límites en `packages/shared/src/imports.ts` (`IMPORT_LIMITS`, `ImportPreviewResponse`). El mapeo viaja luego con el archivo a `POST /imports/run` (tareas 4.3/4.4: validación fila a fila, dedup por `invoice_number`, importación transaccional).
+Fase 4, tarea 4.3: en el API, `POST /imports/validate` (multipart: `file` + campo `mapping` JSON = `ColumnMapping` de `packages/shared/src/imports.ts`). Reutiliza `parseTabularFile` y devuelve por fila: datos normalizados (teléfono con `normalizePhone`, monto con coma/punto decimal, fecha ISO desde `YYYY-MM-DD`/`DD/MM/YYYY`/serial Excel) o lista de errores por campo; marca duplicados dentro del archivo y contra `invoices.invoice_number` existentes de la org (service role, filtrando por `org_id` del guard). Definir en `shared` el esquema de fila (`importRowSchema`) y la respuesta (`ImportValidationResponse`: filas ok / duplicadas / con error + conteos). La web (`components/import-wizard.tsx`, botón "Validar datos" aún sin acción) llama vía un route handler nuevo `app/api/imports/validate/route.ts` (igual que `preview`) y muestra el resumen y la tabla de errores por fila. La importación real es la 4.4.
 
 ## Último avance
 
-2026-12-05 — Tarea 4.1 HECHA: módulo `imports` en el API (`AuthGuard` con JWT de Supabase + org derivada de la membresía, `SupabaseService` service-role, parser CSV/XLSX con detección de delimitador/BOM, límites 5 MB / 5000 filas / 50 columnas, `POST /imports/preview`; viewer → 403). 16 tests api en verde + prueba real contra Supabase local (201/401/403).
-2026-12-05 — **Fase 3 COMPLETA** (tag `fase-3`).
+2026-12-05 — Tarea 4.2 HECHA: página `/dashboard/importar` (sidebar "Importar", solo owner/admin), subida → route handler `/api/imports/preview` (reenvía al API con el JWT) → vista previa + selects de mapeo con autodetección (`autoDetectMapping` en shared, 16 tests shared). Playwright ahora levanta también el API (`apps/web/playwright.config.ts`, CI compila el api); 11 e2e en verde. Fix: `incremental` fuera del tsconfig del api (`nest build` no emitía `dist`).
+2026-12-05 — Tarea 4.1 HECHA (módulo `imports`, AuthGuard, parser, `POST /imports/preview`).
 
 ## Fases
 
@@ -34,7 +34,7 @@ Fase 4, tarea 4.2: en la web, página `/dashboard/importar` (enlace en el sideba
 ## Tareas de la fase actual
 
 - [x] 4.1 Parser CSV/XLSX en el API (con límites de tamaño)
-- [ ] 4.2 Mapeo de columnas en UI + vista previa
+- [x] 4.2 Mapeo de columnas en UI + vista previa
 - [ ] 4.3 Validación fila a fila, deduplicación por número de factura
 - [ ] 4.4 Importación transaccional y resumen (creadas / omitidas / con error)
 - [ ] 4.5 Archivos de ejemplo + tests
@@ -54,7 +54,7 @@ pnpm db:reset      # aplica migraciones + seed
 pnpm db:test       # tests pgTAP de RLS
 pnpm setup:env     # genera apps/web/.env.local y apps/api/.env desde Supabase local
 pnpm db:types      # regenera apps/web/src/lib/database.types.ts
-pnpm --filter @smart-collections/web build && pnpm --filter @smart-collections/web e2e   # e2e (puerto 3100, requiere db:start + seed)
+pnpm --filter @smart-collections/shared build && pnpm --filter @smart-collections/api build && pnpm --filter @smart-collections/web build && pnpm --filter @smart-collections/web e2e   # e2e (web :3100 + api :4000; requiere db:start + seed)
 pnpm docker:up     # web + api en Docker
 ```
 

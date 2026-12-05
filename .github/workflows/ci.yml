@@ -58,6 +58,7 @@ jobs:
       - run: npx --yes supabase@latest start -x studio,imgproxy,vector,edge-runtime,logflare,mailpit
       - run: pnpm setup:env
       - run: pnpm --filter @smart-collections/shared build
+      - run: pnpm --filter @smart-collections/api build
       - run: pnpm --filter @smart-collections/web build
       - run: pnpm --filter @smart-collections/web exec playwright install --with-deps chromium
       - run: pnpm --filter @smart-collections/web e2e

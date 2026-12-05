@@ -10,11 +10,19 @@ export default defineConfig({
   reporter: [["list"]],
   use: { baseURL: `http://localhost:${PORT}`, trace: "retain-on-failure" },
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
-  // Requiere `pnpm build` previo y Supabase local con el seed aplicado
-  webServer: {
-    command: `pnpm exec next start -p ${PORT}`,
-    url: `http://localhost:${PORT}/login`,
-    reuseExistingServer: true,
-    timeout: 60_000,
-  },
+  // Requiere `pnpm build` (shared, api y web) y Supabase local con el seed aplicado
+  webServer: [
+    {
+      command: `pnpm exec next start -p ${PORT}`,
+      url: `http://localhost:${PORT}/login`,
+      reuseExistingServer: true,
+      timeout: 60_000,
+    },
+    {
+      command: "pnpm --filter @smart-collections/api start",
+      url: "http://localhost:4000/health",
+      reuseExistingServer: true,
+      timeout: 60_000,
+    },
+  ],
 });
