@@ -62,6 +62,8 @@ test("registro → organización → deudor → factura → pagada", async ({ pa
   await page.getByRole("link", { name: "E2E-001" }).click();
   page.once("dialog", (d) => d.accept());
   await page.getByRole("button", { name: "Marcar como pagada" }).click();
+  // esperar a que la acción termine (el botón desaparece al revalidar) antes de navegar
+  await expect(page.getByRole("button", { name: "Marcar como pagada" })).toHaveCount(0);
   await page.goto("/dashboard/facturas?estado=paid");
   await expect(page.getByRole("row", { name: /E2E-001/ })).toContainText("Pagada");
 
