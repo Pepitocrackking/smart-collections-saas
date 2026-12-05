@@ -4,11 +4,11 @@
 
 **Repo:** https://github.com/Pepitocrackking/smart-collections-saas · **Rama:** main
 **Fase actual:** 7 — Motor de cobranza y mensajería
-**Tarea actual:** 7.1 — CRUD de reglas escalonadas · estado: PENDIENTE
+**Tarea actual:** 7.2 — Motor puro de evaluación · estado: PENDIENTE
 
 ## Siguiente paso (concreto)
 
-Fase 7, tarea 1: CRUD de reglas escalonadas de cobranza en `/dashboard/cobranza` (nueva entrada en `apps/web/src/components/sidebar.tsx`), sobre la tabla `dunning_rules` (`name`, `days_offset` −60..365, `channel` whatsapp|email, `template`, `notify_manager`, `active`; único `(org_id, days_offset, channel)`; el seed trae 4 reglas con variables `{{deudor}} {{factura}} {{monto}} {{vencimiento}} {{dias_vencida}} {{link}}`). Patrón a seguir: `apps/web/src/lib/debtor-actions.ts` + `components/debtor-form.tsx` (Server Actions + `parseForm` con zod de `packages/shared`; escritura solo owner/admin vía RLS; viewer solo lee). Añade `dunningRuleInputSchema` en `packages/shared/src/schemas.ts` (valida que la plantilla solo use variables conocidas y que `notify_manager` solo se use con plantillas internas), lista con activar/desactivar, crear, editar y eliminar, e2e en `apps/web/e2e/cobranza.spec.ts`. Luego 7.2 (motor puro `packages/shared`/API testeado), 7.3 (proveedores + `SimulatedProvider`), 7.4 (Evolution API + Resend), 7.5 (cola con reintentos), 7.6 (plantillas + alerta al gerente), 7.7 (webhook firmado + `workflows/n8n-collection.json`) y 7.8 (cron + endpoint manual).
+Fase 7, tarea 2: motor puro de evaluación en `apps/api/src/dunning/dunning-engine.ts` (sin BD ni red; testeado con jest en `dunning-engine.spec.ts`). Entrada: facturas candidatas (estado `pending`/`overdue`; saltar `paid` e `in_review`), deudor (`whatsapp_phone`, `email`), reglas activas, `message_logs` previos `(invoice_id, rule_id)`, `today` (YYYY-MM-DD, día de Caracas — `caracasToday` de `apps/api/src/exchange-rates/bcv-client.ts`) y tasa Bs. Salida: lista de `PlannedMessage` (factura, regla, canal, destinatario, cuerpo ya renderizado con `renderTemplate`/`DUNNING_VARIABLES` de `packages/shared/src/dunning.ts`, `skipped` con motivo: sin correo/teléfono, ya enviado, superada por otra regla). Semántica: `daysPastDue(due, today)` de shared; una regla aplica si `daysPastDue >= days_offset` y `daysPastDue - days_offset <= 2` (ventana de recuperación si el cron no corrió) y **solo la regla elegible de mayor `days_offset` por (factura, canal)** (las anteriores quedan superadas); nunca duplica (ya existe log para (factura, regla)); las reglas con `notify_manager` van al contacto del gerente, no al deudor. Link = `${APP_URL}/pay/${public_token}`. Luego 7.3 (interfaz `MessageProvider` + `SimulatedProvider`), 7.4 (Evolution API v2 + Resend), 7.5 (cola con reintentos: migración con `next_attempt_at`, `subject`, `claim_queued_messages` con `FOR UPDATE SKIP LOCKED`), 7.6 (alerta al gerente: columnas `manager_email`/`manager_phone` en `organizations` + ajustes), 7.7 (webhook firmado HMAC + `workflows/n8n-collection.json`) y 7.8 (cron configurable `DUNNING_CRON` con `SchedulerRegistry`, marcar vencidas, `POST /dunning/run` con AuthGuard y `POST /dunning/run-all` con `CRON_SECRET`).
 
 ## Último avance
 
@@ -38,7 +38,7 @@ Fase 7, tarea 1: CRUD de reglas escalonadas de cobranza en `/dashboard/cobranza`
 
 ## Tareas de la fase actual
 
-- [ ] 7.1 CRUD de reglas escalonadas (`dunning_rules`: −3, 0, +3, +7 días, canal, plantilla)
+- [x] 7.1 CRUD de reglas escalonadas (`dunning_rules`: −3, 0, +3, +7 días, canal, plantilla)
 - [ ] 7.2 Motor puro de evaluación (testeado): qué regla aplica a cada factura hoy, sin duplicar envíos
 - [ ] 7.3 Interfaz de proveedores + `SimulatedProvider`
 - [ ] 7.4 `EvolutionApiProvider` (WhatsApp) y `ResendProvider` (email)

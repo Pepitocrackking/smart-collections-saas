@@ -9,6 +9,7 @@ const LINKS = [
   { href: "/dashboard/deudores", label: "Deudores" },
   { href: "/dashboard/facturas", label: "Facturas" },
   { href: "/dashboard/pagos", label: "Pagos" },
+  { href: "/dashboard/cobranza", label: "Cobranza" },
   { href: "/dashboard/importar", label: "Importar" },
   { href: "/dashboard/configuracion", label: "Configuración" },
 ];
