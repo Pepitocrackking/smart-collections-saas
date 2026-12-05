@@ -90,6 +90,14 @@ export function PaymentReportForm({ token, balanceUsd, rateBs }: Props) {
       aria-label="Reportar pago"
       className="flex flex-col gap-4 rounded-lg border border-slate-200 bg-white p-4 shadow-sm"
     >
+      {/* Honeypot anti-bots: invisible para personas */}
+      <div aria-hidden="true" className="absolute -left-[9999px] h-0 w-0 overflow-hidden">
+        <label>
+          No llenar este campo
+          <input type="text" name="website" tabIndex={-1} autoComplete="off" defaultValue="" />
+        </label>
+      </div>
+
       <Field label="Método de pago" name="method">
         <Select name="method" required defaultValue="">
           <option value="" disabled>

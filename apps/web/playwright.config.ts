@@ -20,6 +20,8 @@ export default defineConfig({
     },
     {
       command: "pnpm --filter @smart-collections/api start",
+      // los e2e hacen muchas llamadas desde una sola IP: se relajan los límites del portal
+      env: { RATE_LIMIT_FACTOR: "1000" },
       url: "http://localhost:4000/health",
       reuseExistingServer: true,
       timeout: 60_000,

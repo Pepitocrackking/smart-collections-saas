@@ -152,6 +152,11 @@ export class PortalService {
     file: { buffer: Buffer; size: number } | undefined,
     now: Date = new Date(),
   ): Promise<PaymentReportResponse> {
+    // Honeypot: los humanos no ven este campo; un bot que lo llena recibe un "éxito" falso
+    if (typeof body.website === "string" && body.website.trim() !== "") {
+      return { id: randomUUID(), amountUsd: 0, receiptUploaded: false };
+    }
+
     const parsed = createPaymentReportSchema.safeParse({
       method: body.method,
       referenceNumber: body.referenceNumber,

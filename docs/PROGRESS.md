@@ -3,14 +3,16 @@
 > Léelo primero tras cualquier /clear (la skill `fases` lo indica). Se actualiza en cada tarea.
 
 **Repo:** https://github.com/Pepitocrackking/smart-collections-saas · **Rama:** main
-**Fase actual:** 5 — Tasa BCV y portal público de pago
-**Tarea actual:** 5.5 — Rate limiting y anti-abuso · estado: PENDIENTE
+**Fase actual:** 6 — Conciliación y notificaciones en tiempo real
+**Tarea actual:** 6.1 — Bandeja de reportes pendientes · estado: PENDIENTE
 
 ## Siguiente paso (concreto)
 
-Fase 5, tarea 2: módulo `apps/api/src/portal/` con `GET /public/invoices/:token` (sin `AuthGuard`; acceso con service role por `invoices.public_token`, 64 hex; valida formato antes de consultar). Devuelve solo lo necesario: nº de factura, deudor (nombre), monto USD, pagado, saldo, vencimiento, estado efectivo, datos de pago de la org (`organizations.payment_methods_info`, nombre de la org) y tasa vigente vía `ExchangeRatesService.getCurrent(orgId)` con el equivalente en Bs (`usdToBs` de shared). Nunca expongas `id`, `org_id`, teléfono/correo ni notas. 404 genérico si el token no existe. Tipos de respuesta en `packages/shared`. Luego 5.3 (`/pay/[token]`), 5.4 (reporte de pago + comprobante) y 5.5 (rate limiting).
+Fase 6, tarea 1: bandeja de reportes en `/dashboard/pagos` (nueva entrada en `apps/web/src/components/sidebar.tsx`): lista `payment_reports` de la org (RLS ya permite leer a los miembros) con factura, deudor, método, referencia, monto original (`currency`/`amount_original`) y equivalente USD (`amount_reported`), estado y fecha; filtro por estado (pendientes por defecto). Cada fila abre el comprobante con **URL firmada** (`supabase.storage.from("payment_receipts").createSignedUrl(path, 60)` desde el servidor; el bucket es privado y la policy de lectura es para miembros). Luego 6.2 (aprobar/rechazar: función SQL transaccional `review_payment_report` — suma a `amount_paid_usd`, pasa a `paid` si cubre el total, si no vuelve a `pending`/`overdue` según fecha; rechazar con nota; solo owner/admin), 6.3 (Realtime: toast + contador de pendientes en el sidebar; las tablas ya están en la publicación `supabase_realtime`) y 6.4 (historial/auditoría por factura).
 
 ## Último avance
+
+2026-12-05 — **Fase 5 COMPLETA** (tag `fase-5`): tasa BCV (cliente DolarApi, caché diario, fallback, override manual, cron), `GET /public/invoices/:token`, página `/pay/[token]` (desglose USD/Bs, copiar datos bancarios), reporte de pago con comprobante a Storage privado (`submit_payment_report` transaccional), rate limiting por IP y por token (`@nestjs/throttler`), honeypot. Verificado: 66 tests api, 55 shared, 52 asserts pgTAP, 17 e2e Playwright, lint, prettier, build.
 
 2026-12-05 — Tarea 5.1: módulo `exchange-rates` (cliente DolarApi con zod + timeout, caché diario en `exchange_rates`, fallback a la última tasa, override manual del día por org, `@Cron` 06:00/13:00 Caracas, `GET /exchange-rates/current`, `PUT|DELETE /exchange-rates/override`). 43 tests api verificados y probado contra Supabase local y la API real.
 
@@ -25,8 +27,8 @@ Fase 5, tarea 2: módulo `apps/api/src/portal/` con `GET /public/invoices/:token
 | 2   | Base de datos multi-tenant                   | COMPLETA  |
 | 3   | Auth y panel base                            | COMPLETA  |
 | 4   | Importación masiva CSV/Excel                 | COMPLETA  |
-| 5   | Tasa BCV y portal público de pago            | EN CURSO  |
-| 6   | Conciliación y notificaciones en tiempo real | PENDIENTE |
+| 5   | Tasa BCV y portal público de pago            | COMPLETA  |
+| 6   | Conciliación y notificaciones en tiempo real | EN CURSO  |
 | 7   | Motor de cobranza y mensajería               | PENDIENTE |
 | 8   | Dashboard financiero                         | PENDIENTE |
 | 9   | Simulador y demo                             | PENDIENTE |
@@ -34,11 +36,10 @@ Fase 5, tarea 2: módulo `apps/api/src/portal/` con `GET /public/invoices/:token
 
 ## Tareas de la fase actual
 
-- [x] 5.1 Servicio de tasa BCV (API pública, caché diario, fallback + override manual)
-- [x] 5.2 Endpoint público por token (solo lectura de lo necesario)
-- [x] 5.3 Página `/pay/[token]` con desglose, métodos de pago y botón copiar
-- [x] 5.4 Formulario de reporte de pago + subida de comprobante a Storage privado
-- [ ] 5.5 Rate limiting y protección anti-abuso del portal
+- [ ] 6.1 Bandeja de reportes pendientes con vista del comprobante (URL firmada)
+- [ ] 6.2 Aprobar/rechazar (pagos parciales, estado `paid`/`in_review`)
+- [ ] 6.3 Supabase Realtime: toast + contador de pendientes
+- [ ] 6.4 Historial/auditoría por factura
 
 ## Cómo correr el proyecto
 
@@ -47,7 +48,7 @@ pnpm install
 pnpm lint          # eslint
 pnpm format:check  # prettier
 pnpm --filter @smart-collections/api dev   # API en :4000
-pnpm --filter @smart-collections/api test   # 43 tests
+pnpm --filter @smart-collections/api test   # 66 tests
 pnpm --filter @smart-collections/api examples:xlsx   # regenera examples/facturas-excel.xlsx
 pnpm --filter @smart-collections/web dev   # web en :3000
 pnpm dev           # shared build + api y web en paralelo

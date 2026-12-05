@@ -5,10 +5,12 @@ import {
   Header,
   Param,
   Post,
+  UseGuards,
   UploadedFile,
   UseInterceptors,
 } from "@nestjs/common";
 import { FileInterceptor } from "@nestjs/platform-express";
+import { ThrottlerGuard } from "@nestjs/throttler";
 import {
   RECEIPT_LIMITS,
   type PaymentReportResponse,
@@ -24,6 +26,7 @@ interface UploadedFileData {
 
 /** Portal público: sin sesión; el token de 64 hex de la factura es la única credencial. */
 @Controller("public")
+@UseGuards(ThrottlerGuard)
 export class PortalController {
   constructor(private readonly portal: PortalService) {}
 
