@@ -12,7 +12,7 @@ import {
   type ReactNode,
 } from "react";
 import { formatUsd } from "@smart-collections/shared";
-import { createClient } from "@/lib/supabase/client";
+import { createRealtimeClient } from "@/lib/supabase/client";
 
 type Toast = { id: number; title: string; body: string };
 
@@ -27,10 +27,13 @@ export const usePendingPayments = () => useContext(PendingContext);
  */
 export function PaymentsRealtimeProvider({
   orgId,
+  accessToken,
   initialPending,
   children,
 }: {
   orgId: string;
+  /** JWT de la sesión (lo entrega el servidor y se renueva en cada navegación). */
+  accessToken: string;
   initialPending: number;
   children: ReactNode;
 }) {
@@ -38,6 +41,8 @@ export function PaymentsRealtimeProvider({
   const [pending, setPending] = useState(initialPending);
   const [toasts, setToasts] = useState<Toast[]>([]);
   const nextId = useRef(1);
+  const tokenRef = useRef(accessToken);
+  const clientRef = useRef<ReturnType<typeof createRealtimeClient> | null>(null);
   const refreshTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // el servidor recalcula el valor al revalidar el layout (p. ej. tras aprobar/rechazar)
@@ -45,8 +50,15 @@ export function PaymentsRealtimeProvider({
 
   const dismiss = useCallback((id: number) => setToasts((t) => t.filter((x) => x.id !== id)), []);
 
+  // el servidor renueva el token en cada navegación: Realtime lo recibe sin reconectar
   useEffect(() => {
-    const supabase = createClient();
+    tokenRef.current = accessToken;
+    void clientRef.current?.realtime.setAuth(accessToken);
+  }, [accessToken]);
+
+  useEffect(() => {
+    const supabase = createRealtimeClient(() => tokenRef.current);
+    clientRef.current = supabase;
     let closed = false;
 
     const refreshCount = async () => {
@@ -118,19 +130,13 @@ export function PaymentsRealtimeProvider({
       );
 
     // Realtime necesita el JWT del usuario para que RLS decida qué eventos recibe
-    void supabase.auth.getSession().then(({ data }) => {
-      if (closed) return;
-      if (data.session) supabase.realtime.setAuth(data.session.access_token);
-      channel.subscribe();
-    });
-    const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
-      if (session) supabase.realtime.setAuth(session.access_token);
-    });
+    void supabase.realtime.setAuth(tokenRef.current);
+    channel.subscribe();
 
     return () => {
       closed = true;
-      sub.subscription.unsubscribe();
       if (refreshTimer.current) clearTimeout(refreshTimer.current);
+      clientRef.current = null;
       void supabase.removeChannel(channel);
     };
   }, [orgId, router, dismiss]);

@@ -53,6 +53,8 @@ export const organizationInputSchema = z.object({
   tr_titular: optionalText(120),
   tr_rif: optionalText(30),
   webhook_url: z.string().trim().url("URL inválida").max(500).optional(),
+  manager_email: z.string().trim().email("Correo inválido").max(200).optional(),
+  manager_phone: phoneSchema.optional(),
 });
 export type OrganizationInput = z.infer<typeof organizationInputSchema>;
 

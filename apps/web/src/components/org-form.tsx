@@ -7,7 +7,13 @@ import { Field, FormMessage, Input, SubmitButton } from "@/components/ui/form";
 
 type Props = {
   action: (prev: FormState, formData: FormData) => Promise<FormState>;
-  initial?: { name: string; webhook_url: string | null; payment_methods_info: PaymentMethodsInfo };
+  initial?: {
+    name: string;
+    webhook_url: string | null;
+    manager_email?: string | null;
+    manager_phone?: string | null;
+    payment_methods_info: PaymentMethodsInfo;
+  };
   submitLabel: string;
   showWebhook?: boolean;
   readOnly?: boolean;
@@ -18,6 +24,8 @@ export function OrgForm({ action, initial, submitLabel, showWebhook, readOnly }:
   const defaults = {
     name: initial?.name ?? "",
     webhook_url: initial?.webhook_url ?? "",
+    manager_email: initial?.manager_email ?? "",
+    manager_phone: initial?.manager_phone ?? "",
     ...flattenPaymentMethods(initial?.payment_methods_info),
     ...state.values,
   } as Record<string, string>;
@@ -79,6 +87,22 @@ export function OrgForm({ action, initial, submitLabel, showWebhook, readOnly }:
         {text("tr_titular", "Titular")}
         {text("tr_rif", "RIF")}
       </fieldset>
+
+      {showWebhook && (
+        <fieldset className="flex flex-col gap-4">
+          <legend className="mb-2 text-sm font-semibold uppercase tracking-wide text-slate-500">
+            Alertas internas
+          </legend>
+          {text("manager_email", "Correo del gerente", {
+            type: "email",
+            hint: "Recibe las reglas marcadas «alerta al gerente». Si lo dejas vacío se usa el correo del propietario.",
+          })}
+          {text("manager_phone", "WhatsApp del gerente", {
+            type: "tel",
+            hint: "Ej: 0412-5550001. Solo para reglas de alerta por WhatsApp.",
+          })}
+        </fieldset>
+      )}
 
       {showWebhook && (
         <fieldset className="flex flex-col gap-4">

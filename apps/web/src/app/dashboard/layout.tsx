@@ -16,9 +16,14 @@ export default async function DashboardLayout({ children }: { children: ReactNod
     .from("payment_reports")
     .select("id", { count: "exact", head: true })
     .eq("status", "pending_approval");
+  const { data: sessionData } = await supabase.auth.getSession();
 
   return (
-    <PaymentsRealtimeProvider orgId={org.id} initialPending={pending ?? 0}>
+    <PaymentsRealtimeProvider
+      orgId={org.id}
+      accessToken={sessionData.session?.access_token ?? ""}
+      initialPending={pending ?? 0}
+    >
       <div className="min-h-screen md:flex">
         <aside className="border-b border-slate-200 bg-white p-4 md:min-h-screen md:w-60 md:shrink-0 md:border-b-0 md:border-r">
           <div className="mb-4 flex items-center justify-between md:block">

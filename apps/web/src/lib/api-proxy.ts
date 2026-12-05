@@ -44,3 +44,29 @@ export async function forwardToApi(request: Request, path: string) {
     );
   }
 }
+
+/** Igual que `forwardToApi` pero para llamadas sin cuerpo (p. ej. «ejecutar ahora»). */
+export async function forwardActionToApi(path: string) {
+  const supabase = await createClient();
+  const { data: userData } = await supabase.auth.getUser();
+  const { data: sessionData } = await supabase.auth.getSession();
+  const token = sessionData.session?.access_token;
+  if (!userData.user || !token) {
+    return NextResponse.json(
+      { message: "Tu sesión expiró. Vuelve a iniciar sesión." },
+      { status: 401 },
+    );
+  }
+  try {
+    const res = await fetch(`${API_URL}${path}`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    const data: unknown = await res
+      .json()
+      .catch(() => ({ message: "Respuesta inválida del servidor." }));
+    return NextResponse.json(data, { status: res.status });
+  } catch {
+    return NextResponse.json({ message: "No se pudo contactar con el servidor." }, { status: 502 });
+  }
+}

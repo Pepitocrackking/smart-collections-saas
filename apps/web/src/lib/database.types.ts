@@ -277,12 +277,16 @@ export type Database = {
           error: string | null;
           id: string;
           invoice_id: string;
+          is_manager_alert: boolean;
+          next_attempt_at: string;
           org_id: string;
           provider: string;
+          provider_message_id: string | null;
           recipient: string;
           rule_id: string | null;
           sent_at: string | null;
           status: string;
+          subject: string | null;
         };
         ComputedFields: never;
         Insert: {
@@ -293,12 +297,16 @@ export type Database = {
           error?: string | null;
           id?: string;
           invoice_id: string;
+          is_manager_alert?: boolean;
+          next_attempt_at?: string;
           org_id: string;
           provider: string;
+          provider_message_id?: string | null;
           recipient: string;
           rule_id?: string | null;
           sent_at?: string | null;
           status?: string;
+          subject?: string | null;
         };
         Update: {
           attempts?: number;
@@ -308,12 +316,16 @@ export type Database = {
           error?: string | null;
           id?: string;
           invoice_id?: string;
+          is_manager_alert?: boolean;
+          next_attempt_at?: string;
           org_id?: string;
           provider?: string;
+          provider_message_id?: string | null;
           recipient?: string;
           rule_id?: string | null;
           sent_at?: string | null;
           status?: string;
+          subject?: string | null;
         };
         Relationships: [
           {
@@ -374,6 +386,8 @@ export type Database = {
           created_at: string;
           created_by: string | null;
           id: string;
+          manager_email: string | null;
+          manager_phone: string | null;
           name: string;
           payment_methods_info: NonNullable<Json>;
           updated_at: string;
@@ -385,6 +399,8 @@ export type Database = {
           created_at?: string;
           created_by?: string | null;
           id?: string;
+          manager_email?: string | null;
+          manager_phone?: string | null;
           name: string;
           payment_methods_info?: NonNullable<Json>;
           updated_at?: string;
@@ -395,6 +411,8 @@ export type Database = {
           created_at?: string;
           created_by?: string | null;
           id?: string;
+          manager_email?: string | null;
+          manager_phone?: string | null;
           name?: string;
           payment_methods_info?: NonNullable<Json>;
           updated_at?: string;
@@ -474,6 +492,37 @@ export type Database = {
       [_ in never]: never;
     };
     Functions: {
+      claim_queued_messages: {
+        Args: { p_limit?: number };
+        Returns: {
+          attempts: number;
+          body: string;
+          channel: string;
+          created_at: string;
+          error: string | null;
+          id: string;
+          invoice_id: string;
+          is_manager_alert: boolean;
+          next_attempt_at: string;
+          org_id: string;
+          provider: string;
+          provider_message_id: string | null;
+          recipient: string;
+          rule_id: string | null;
+          sent_at: string | null;
+          status: string;
+          subject: string | null;
+        }[];
+        SetofOptions: {
+          from: "*";
+          to: "message_logs";
+          isOneToOne: false;
+          isSetofReturn: true;
+        };
+      };
+      enqueue_messages: { Args: { p_org: string; p_rows: Json }; Returns: number };
+      ensure_webhook_secret: { Args: { p_org: string; p_regenerate?: boolean }; Returns: string };
+      get_webhook_secret: { Args: { p_org: string }; Returns: string };
       has_org_role: { Args: { p_org: string; p_roles: string[] }; Returns: boolean };
       import_invoices: { Args: { p_org: string; p_rows: Json }; Returns: Json };
       is_org_member: { Args: { p_org: string }; Returns: boolean };

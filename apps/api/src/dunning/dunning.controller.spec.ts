@@ -1,0 +1,103 @@
+import { INestApplication } from "@nestjs/common";
+import { ConfigService } from "@nestjs/config";
+import { Test } from "@nestjs/testing";
+import request from "supertest";
+import { SupabaseService } from "../supabase/supabase.service";
+import { DunningController } from "./dunning.controller";
+import { DunningService } from "./dunning.service";
+import { AuthGuard } from "../auth/auth.guard";
+
+const service = {
+  runForOrg: jest.fn().mockResolvedValue({ orgId: "org-1", enqueued: 2 }),
+  runAll: jest.fn().mockResolvedValue({ orgs: [], errors: [] }),
+};
+
+function fakeSupabase(role: "owner" | "admin" | "viewer") {
+  const q = {
+    select: () => q,
+    eq: () => q,
+    order: () => q,
+    limit: () => q,
+    maybeSingle: () => Promise.resolve({ data: { org_id: "org-1", role }, error: null }),
+  };
+  return {
+    admin: {
+      auth: {
+        getUser: (t: string) =>
+          Promise.resolve(
+            t === "valido"
+              ? { data: { user: { id: "u1" } }, error: null }
+              : { data: { user: null }, error: { message: "bad" } },
+          ),
+      },
+      from: () => q,
+    },
+  };
+}
+
+async function makeApp(
+  role: "owner" | "admin" | "viewer",
+  secret?: string,
+): Promise<INestApplication> {
+  const moduleRef = await Test.createTestingModule({
+    controllers: [DunningController],
+    providers: [
+      AuthGuard,
+      { provide: DunningService, useValue: service },
+      { provide: SupabaseService, useValue: fakeSupabase(role) },
+      {
+        provide: ConfigService,
+        useValue: new ConfigService(secret ? { CRON_SECRET: secret } : {}),
+      },
+    ],
+  }).compile();
+  const app = moduleRef.createNestApplication();
+  await app.init();
+  return app;
+}
+
+describe("DunningController", () => {
+  beforeEach(() => jest.clearAllMocks());
+
+  it("POST /dunning/run: exige sesión y rol owner/admin, y corre solo la org del usuario", async () => {
+    const owner = await makeApp("owner");
+    await request(owner.getHttpServer()).post("/dunning/run").expect(401);
+    const res = await request(owner.getHttpServer())
+      .post("/dunning/run")
+      .set("Authorization", "Bearer valido")
+      .expect(200);
+    expect(res.body).toMatchObject({ enqueued: 2 });
+    expect(service.runForOrg).toHaveBeenCalledWith("org-1");
+    await owner.close();
+
+    const viewer = await makeApp("viewer");
+    await request(viewer.getHttpServer())
+      .post("/dunning/run")
+      .set("Authorization", "Bearer valido")
+      .expect(403);
+    expect(service.runForOrg).toHaveBeenCalledTimes(1);
+    await viewer.close();
+  });
+
+  it("POST /dunning/run-all: solo con X-Cron-Secret correcto; sin configurar → 503", async () => {
+    const app = await makeApp("owner", "super-secreto-largo");
+    await request(app.getHttpServer()).post("/dunning/run-all").expect(401);
+    await request(app.getHttpServer())
+      .post("/dunning/run-all")
+      .set("X-Cron-Secret", "otro")
+      .expect(401);
+    await request(app.getHttpServer())
+      .post("/dunning/run-all")
+      .set("X-Cron-Secret", "super-secreto-largo")
+      .expect(200);
+    expect(service.runAll).toHaveBeenCalledTimes(1);
+    await app.close();
+
+    const sinSecreto = await makeApp("owner");
+    await request(sinSecreto.getHttpServer())
+      .post("/dunning/run-all")
+      .set("X-Cron-Secret", "x")
+      .expect(503);
+    await sinSecreto.close();
+  });
+});

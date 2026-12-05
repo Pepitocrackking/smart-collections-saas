@@ -8,6 +8,8 @@ export type CurrentOrg = {
   id: string;
   name: string;
   webhook_url: string | null;
+  manager_email: string | null;
+  manager_phone: string | null;
   payment_methods_info: PaymentMethodsInfo;
 };
 
@@ -24,7 +26,9 @@ export async function findOrg() {
   const { supabase, user } = await requireUser();
   const { data } = await supabase
     .from("organization_members")
-    .select("role, organizations(id, name, webhook_url, payment_methods_info)")
+    .select(
+      "role, organizations(id, name, webhook_url, manager_email, manager_phone, payment_methods_info)",
+    )
     .eq("user_id", user.id)
     .order("created_at", { ascending: true })
     .limit(1)

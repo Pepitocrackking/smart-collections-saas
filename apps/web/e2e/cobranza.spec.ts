@@ -92,3 +92,84 @@ test("cobranza: otra organización no ve las reglas ajenas", async ({ page }) =>
   await page.goto("/dashboard/cobranza");
   await expect(page.getByText("Aún no tienes reglas")).toBeVisible();
 });
+
+/** Día de hoy en Caracas + `days` (la API usa esa zona para decidir qué regla toca). */
+function caracasDate(days: number) {
+  const now = new Date(Date.now() + days * 86_400_000);
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "America/Caracas" }).format(now);
+}
+
+test("cobranza: «Ejecutar ahora» envía el recordatorio una sola vez y queda en el historial", async ({
+  page,
+}) => {
+  const number = `COB-${Date.now()}`;
+  await login(page, "demo@smartcollections.test");
+
+  // Factura que vence en 3 días → le toca la regla «3 días antes» (WhatsApp)
+  await page.goto("/dashboard/facturas/nuevo");
+  await page.getByLabel("Deudor").selectOption({ label: "Abastos El Sol C.A." });
+  await page.getByLabel("Número de factura").fill(number);
+  await page.getByLabel("Monto (USD)").fill("321.50");
+  await page.getByLabel("Fecha de vencimiento").fill(caracasDate(3));
+  await page.getByRole("button", { name: "Guardar factura" }).click();
+  await expect(page).toHaveURL(/\/dashboard\/facturas$/);
+
+  await page.goto("/dashboard/cobranza");
+  await page.getByRole("button", { name: "Ejecutar ahora" }).click();
+  await expect(page.getByRole("status").filter({ hasText: /^Listo:/ })).toContainText(
+    "mensajes nuevos",
+  );
+
+  const row = page.getByRole("row", { name: new RegExp(number) });
+  await expect(row).toContainText("+584125550001");
+  await expect(row).toContainText("WhatsApp");
+  await expect(row).toContainText("Simulado");
+
+  // Segunda ejecución: no duplica
+  await page.getByRole("button", { name: "Ejecutar ahora" }).click();
+  await expect(page.getByRole("status").filter({ hasText: /^Listo:/ })).toContainText(
+    "hoy no hay recordatorios pendientes",
+  );
+  await expect(page.getByRole("row", { name: new RegExp(number) })).toHaveCount(1);
+
+  // También aparece en el historial de la factura, con el texto ya personalizado
+  await page.getByRole("link", { name: number }).click();
+  await expect(page.getByLabel("Historial de la factura")).toContainText(
+    "Recordatorio enviado por WhatsApp (simulado)",
+  );
+});
+
+test("cobranza: el viewer no puede ejecutar el motor", async ({ page }) => {
+  await login(page, "viewer@smartcollections.test");
+  await page.goto("/dashboard/cobranza");
+  await expect(page.getByRole("button", { name: "Ejecutar ahora" })).toHaveCount(0);
+});
+
+test("configuración: contacto del gerente y secreto del webhook (solo owner/admin)", async ({
+  page,
+}) => {
+  await login(page, "demo@smartcollections.test");
+  await page.goto("/dashboard/configuracion");
+  await page.getByLabel("Correo del gerente").fill("gerente@andina.example");
+  await page.getByLabel("WhatsApp del gerente").fill("0412-5550999");
+  await page.getByLabel(/URL de webhook/).fill("https://n8n.example/webhook/cobranza");
+  await page.getByRole("button", { name: "Guardar cambios" }).click();
+  await expect(page.getByText("Configuración guardada.")).toBeVisible();
+
+  await page.reload();
+  await expect(page.getByLabel("Correo del gerente")).toHaveValue("gerente@andina.example");
+  await expect(page.getByLabel("WhatsApp del gerente")).toHaveValue("+584125550999");
+  const secret = await page.getByTestId("webhook-secret").innerText();
+  expect(secret).toMatch(/^[0-9a-f]{64}$/);
+
+  // Regenerar cambia el secreto
+  page.once("dialog", (d) => d.accept());
+  await page.getByRole("button", { name: "Regenerar" }).click();
+  await expect(page.getByTestId("webhook-secret")).not.toHaveText(secret);
+
+  // El viewer no lo ve (ni siquiera con la URL configurada)
+  await logout(page);
+  await login(page, "viewer@smartcollections.test");
+  await page.goto("/dashboard/configuracion");
+  await expect(page.getByTestId("webhook-secret")).toHaveCount(0);
+});

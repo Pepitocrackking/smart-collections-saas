@@ -19,10 +19,13 @@ test("cada organización ve solo sus datos", async ({ page }) => {
   expect(res?.status()).toBe(404);
 });
 
-test("el usuario demo ve las 8 facturas de Distribuidora Andina", async ({ page }) => {
+test("el usuario demo ve sus facturas de Distribuidora Andina", async ({ page }) => {
   await login(page, "demo@smartcollections.test");
   await page.goto("/dashboard/facturas");
-  await expect(page.getByRole("row")).toHaveCount(9); // 8 + encabezado
+  // las 8 del seed (otros tests pueden haber creado más en esta organización)
+  for (let n = 1; n <= 8; n++) {
+    await expect(page.getByRole("row", { name: new RegExp(`F-000${n}`) })).toHaveCount(1);
+  }
   await page.goto("/dashboard/facturas?estado=overdue");
   await expect(page.getByRole("row", { name: /F-0005/ })).toContainText("Vencida");
 });

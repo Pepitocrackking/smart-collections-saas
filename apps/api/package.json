@@ -19,6 +19,7 @@
     "@nestjs/throttler": "^6.8.0",
     "@smart-collections/shared": "workspace:*",
     "@supabase/supabase-js": "^2.120.0",
+    "cron": "4.4.0",
     "csv-parse": "^7.0.3",
     "exceljs": "^4.4.0",
     "reflect-metadata": "^0.2.2",

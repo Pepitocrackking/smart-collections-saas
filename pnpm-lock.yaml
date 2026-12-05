@@ -214,6 +214,9 @@ importers:
       '@supabase/supabase-js':
         specifier: ^2.120.0
         version: 2.120.0
+      cron:
+        specifier: 4.4.0
+        version: 4.4.0
       csv-parse:
         specifier: ^7.0.3
         version: 7.0.3

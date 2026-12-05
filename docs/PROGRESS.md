@@ -4,13 +4,15 @@
 
 **Repo:** https://github.com/Pepitocrackking/smart-collections-saas · **Rama:** main
 **Fase actual:** 7 — Motor de cobranza y mensajería
-**Tarea actual:** 7.5 — Cola con reintentos y message_logs · estado: PENDIENTE
+**Tarea actual:** 7.7 — Workflow n8n (resto de la fase casi lista) · estado: EN CURSO
 
 ## Siguiente paso (concreto)
 
-Fase 7, tarea 5: cola con reintentos sobre `message_logs`. Ya hay en `apps/api/src`: `dunning/dunning-engine.ts` (`evaluateDunning` → `PlannedMessage[]`), `messaging/` (`MessageProvider`, `SimulatedProvider`, `EvolutionApiProvider`, `ResendProvider`, `WebhookProvider`, `MessagingService.providerFor(channel)`). Falta: (1) migración `20261205000009_message_queue.sql`: columnas en `message_logs` (`subject text`, `next_attempt_at timestamptz not null default now()`, `is_manager_alert boolean default false`, `provider_message_id text`) y función `claim_queued_messages(p_limit int)` con `FOR UPDATE SKIP LOCKED` que reserva filas `queued` con `next_attempt_at <= now()` (adelanta `next_attempt_at` 5 min como lease) — ejecutable solo por service_role; pgTAP en `supabase/tests/database/queue.test.sql` (el índice único `(invoice_id, rule_id)` ya evita duplicados: `insert … on conflict do nothing`); (2) `apps/api/src/dunning/dunning.service.ts`: `plan(orgId)` carga reglas activas/facturas `pending|overdue`/deudores/tasa (`ExchangeRatesService.getCurrent`)/gerente → `evaluateDunning` → inserta `queued`; `processQueue()` reclama lotes y envía con `MessagingService`; éxito → `sent` (o `simulated`), fallo reintentable → `attempts+1` y `next_attempt_at = now + backoff` (1, 5, 30 min; máx. 4 intentos → `failed`), fallo definitivo → `failed`; al enviar al deudor actualiza `invoices.reminders_sent_count/last_reminder_at`; (3) backoff puro y testeado. Luego 7.6 (columnas `manager_email`/`manager_phone` en `organizations` + ajustes en el formulario de configuración), 7.7 (`workflows/n8n-collection.json`) y 7.8 (cron `DUNNING_CRON` con `SchedulerRegistry`, marcar vencidas, `POST /dunning/run` con AuthGuard y `POST /dunning/run-all` con `CRON_SECRET`, UI «Ejecutar ahora» + historial de envíos en `/dashboard/cobranza`).
+Fase 7, cierre: falta `workflows/n8n-collection.json` (importable en n8n: Webhook trigger POST `/webhook/cobranza` → nodo Code que verifica `X-Signature` = `sha256=HMAC(secret, "{X-Timestamp}.{rawBody}")` y rechaza si el timestamp tiene > 5 min → IF `channel` → nodo HTTP a Evolution API (`/message/sendText/{instance}`) o nodo Send Email → Respond 200), `workflows/README.md` con el contrato del webhook (evento `reminder.send`, campos, firma) y cómo probarlo con `curl`; añadir al `.env.example`: `APP_URL`, `ALLOW_PRIVATE_WEBHOOKS`, `MESSAGING_SEND_DELAY_MS` y documentar `DUNNING_CRON=off`; correr todo (lint, prettier, tests api/shared, pgTAP, build, e2e con `pnpm db:reset` antes) y cerrar la Fase 7 (tag `fase-7`). Después: Fase 8 — Dashboard financiero (vistas SQL: total por cobrar, aging 0-30/31-60/61-90/+90, recuperación mensual, proyección semanal; KPIs en `apps/web/src/app/dashboard/page.tsx`; Recharts).
 
 ## Último avance
+
+2026-12-05 — Fase 7 (tareas 7.1–7.6 y 7.8): CRUD de reglas con vista previa, motor puro, proveedores (simulado/Evolution/Resend/webhook firmado), cola con reintentos y backoff (`message_logs`, `claim_queued_messages`), contacto del gerente y secreto del webhook protegido por columna, cron `DUNNING_CRON` + `POST /dunning/run` y `/dunning/run-all`, botón «Ejecutar ahora» e historial de envíos. Verificado con Evolution simulado (503 → reintento → enviado), 147 tests api, 108 asserts pgTAP, 30 e2e.
 
 2026-12-05 — **Fase 6 COMPLETA** (tag `fase-6`): bandeja `/dashboard/pagos` con comprobante por URL firmada, aprobar/rechazar (`review_payment_report`: abonos parciales, tope al saldo, estado `paid`/`in_review`/`overdue`/`pending`), Supabase Realtime (aviso + contador + refresco en vivo) e historial/auditoría por factura (`invoice_events` por triggers). Verificado: 66 tests api, 58 shared, 84 asserts pgTAP, 23 e2e Playwright, lint, prettier, build.
 
@@ -42,10 +44,10 @@ Fase 7, tarea 5: cola con reintentos sobre `message_logs`. Ya hay en `apps/api/s
 - [x] 7.2 Motor puro de evaluación (testeado): qué regla aplica a cada factura hoy, sin duplicar envíos
 - [x] 7.3 Interfaz de proveedores + `SimulatedProvider`
 - [x] 7.4 `EvolutionApiProvider` (WhatsApp) y `ResendProvider` (email)
-- [ ] 7.5 Cola con reintentos/backoff + `message_logs`
-- [ ] 7.6 Plantillas con variables y alerta al gerente
+- [x] 7.5 Cola con reintentos/backoff + `message_logs`
+- [x] 7.6 Plantillas con variables y alerta al gerente
 - [ ] 7.7 Adaptador opcional por webhook firmado + `workflows/n8n-collection.json` (hecho: `WebhookProvider` firmado + guard SSRF; falta el JSON de n8n)
-- [ ] 7.8 Cron `@nestjs/schedule` diario + endpoint manual de ejecución
+- [x] 7.8 Cron `@nestjs/schedule` diario + endpoint manual de ejecución
 
 ## Cómo correr el proyecto
 
