@@ -66,3 +66,16 @@ Se agrega al final; nunca se reescribe el historial. Formato: fecha · decisión
 - 2026-12-05 · **Docker**: el contenedor web no llega al `127.0.0.1` del host, y `NEXT_PUBLIC_SUPABASE_URL` se incrusta en el build. El servidor de Next usa `SUPABASE_INTERNAL_URL` (runtime, por defecto `host.docker.internal:55321`) y las URLs firmadas de comprobantes se reescriben a la URL pública para que el navegador pueda abrirlas (`lib/supabase/config.ts`). `pnpm setup:env` escribe además un `.env` en la raíz para `docker compose`.
 - 2026-12-05 · **Licencia MIT** (el repo es público y no había licencia): default permisivo elegido por Claude; cámbiala si prefieres otra.
 - 2026-12-05 · **e2e del flujo principal** (`principal.spec.ts`): una organización recién registrada recorre registro → regla → importar CSV → simular (no escribe) → ejecutar → portal anónimo reporta pago → dueño aprueba → dashboard y portal reflejan el pago. No depende del seed, así que no se ve afectado por otros specs.
+
+## Fase 11 — Migración a Neon (2026-12-05)
+
+Respuestas del usuario: **(1)** acceso a datos con **SQL directo + Drizzle** (no PostgREST); **(2)** **reemplazar** Supabase (queda el tag `v1.0.0`); **(3)** comprobantes en **S3-compatible / Cloudflare R2** (disco local en dev/tests); **(4)** el usuario crea el proyecto Neon y pone `DATABASE_URL` en su `.env` (no se pega en el chat); mientras tanto se desarrolla contra Postgres local en Docker.
+
+Defaults técnicos de Claude:
+
+- 2026-12-05 · **Conservar el SQL y las políticas RLS** con un shim `auth.uid()`/`auth.jwt()` que lee `request.jwt.claims` y los roles `anon/authenticated/service_role`: así migraciones, RLS y los 142 asserts pgTAP siguen valiendo. La capa de datos hace `set local role authenticated` + `set_config('request.jwt.claims', …)` por transacción (lo mismo que ya hacían los tests).
+- 2026-12-05 · **Driver `pg` (node-postgres) + Drizzle** tanto para Postgres local como Neon (conexión pooled, TCP, runtime Node): un solo driver, `SET LOCAL` funciona con el pooler en modo transacción.
+- 2026-12-05 · **Auth: Better Auth** (email + contraseña), con tablas en el esquema `auth` (`auth.users` conserva las FKs existentes) e ids uuid. El hash scrypt de `Demo1234!` se embebe en `seed.sql`.
+- 2026-12-05 · **API valida la sesión consultando `auth.sessions`** (comparte BD con la web): la web reenvía el token de sesión como Bearer, como hoy reenvía el JWT.
+- 2026-12-05 · **Realtime → polling** autenticado cada pocos segundos (Neon con pooler no admite `LISTEN/NOTIFY` fiable y la web puede ser serverless).
+- 2026-12-05 · **Fidelidad con Neon en local**: la app se conecta con un rol **no superusuario con `CREATEROLE`** (como `neondb_owner`), no con `postgres`; pgTAP corre con el superusuario aparte. Así se detectan permisos que Neon rechazaría.

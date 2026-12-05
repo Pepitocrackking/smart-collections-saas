@@ -105,3 +105,18 @@ Cada fase termina con algo que corre y se verifica. Cada tarea = un commit `fase
 3. Tests e2e del flujo principal (importar → recordar → pagar → conciliar).
 4. Revisión de seguridad (secretos, RLS, rate limits, validaciones).
 5. Guía de despliegue (Vercel/Railway/Supabase Cloud) y release `v1.0.0`.
+
+## Fase 11 — Migración de Supabase a Neon (Postgres)
+
+**Terminado cuando:** la app corre con `DATABASE_URL` (Postgres local en Docker o Neon) **sin ningún servicio de Supabase**, y pasan pgTAP, tests unitarios y los 41 e2e. La versión con Supabase queda en el tag `v1.0.0`.
+
+Estrategia: el SQL (esquema, RLS, funciones transaccionales) **se conserva** — Neon es Postgres. Un shim `auth.uid()` + roles `anon/authenticated/service_role` mantiene vivas las políticas RLS y los tests; la capa de datos fija el rol y las claims por transacción (`set local role`, `set_config('request.jwt.claims')`), igual que hacen los pgTAP.
+
+1. **Postgres local + migraciones propias**: imagen Docker (postgres 17 + pgTAP) con un rol no-superusuario como en Neon; `supabase/` → `db/`; runner `scripts/db.mjs` (reset/migrate/seed/test/demo); shim de `auth`; fuera la migración de Storage. pgTAP en verde.
+2. **Capa de datos** `packages/db`: Drizzle (esquema introspectado), `pg` Pool, `withUser(userId, fn)` (RLS) y `admin` (service role).
+3. **Auth con Better Auth** en la web (tablas en `auth.*`, ids uuid, hash de la demo embebido en el seed); `AuthGuard` del API valida la sesión contra `auth.sessions`.
+4. **Web**: las 26 páginas/acciones/componentes pasan de supabase-js a Drizzle + `withUser`; dashboard vía las funciones SQL.
+5. **API**: servicios pasan a la capa de datos; fuera `@supabase/supabase-js`.
+6. **Comprobantes** en S3-compatible (Cloudflare R2) con driver de disco local para dev/tests; URLs firmadas; **Realtime → polling** autenticado.
+7. **Tests y CI**: unitarios, e2e y GitHub Actions con servicio Postgres (sin Supabase CLI).
+8. **Neon y entrega**: `.env.example`, README, DEPLOY, SECURITY; verificación contra Neon real cuando el usuario ponga `DATABASE_URL`; tag `fase-11`, release `v2.0.0`.

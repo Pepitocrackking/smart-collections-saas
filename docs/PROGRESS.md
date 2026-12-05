@@ -3,12 +3,12 @@
 > Léelo primero tras cualquier /clear (la skill `fases` lo indica). Se actualiza en cada tarea.
 
 **Repo:** https://github.com/Pepitocrackking/smart-collections-saas · **Rama:** main
-**Fase actual:** — (proyecto completo, release v1.0.0)
-**Tarea actual:** ninguna · estado: HECHA
+**Fase actual:** 11 — Migración de Supabase a Neon
+**Tarea actual:** 11.1 — Postgres local + migraciones propias · estado: EN CURSO
 
 ## Siguiente paso (concreto)
 
-El plan de 10 fases está terminado y publicado como `v1.0.0`. Ideas para una v1.1 (ver «Mejoras conocidas» en `docs/SECURITY.md`): CSP con nonce, rate limiting compartido (Redis) para varias réplicas del API, rotación del token público de una factura, MFA para `owner`, selector de organización (hoy se usa la primera membresía) y envío real con Evolution/Resend probado con cuentas del usuario.
+Fase 11 (ver `docs/PLAN.md` y la sección «Fase 11» de `docs/DECISIONS.md`). Tarea 11.1: crear `db/` (mover `supabase/migrations`, `seed.sql`, `tests/database`, `demo`) y una imagen Docker de Postgres 17 + pgTAP con un rol no-superusuario con CREATEROLE (para imitar Neon); migración 0 con el shim `auth` (`auth.users`, `auth.uid()`, `auth.jwt()`) y roles `anon/authenticated/service_role`; quitar la migración de Storage; runner `scripts/db.mjs` (`reset|migrate|seed|test|demo`); pgTAP en verde sobre Postgres plano. El stack Supabase local (`pnpm db:start`) sigue funcionando hasta la tarea 11.8: no se rompe `main` en el camino.
 
 ## Último avance
 
@@ -46,11 +46,14 @@ El plan de 10 fases está terminado y publicado como `v1.0.0`. Ideas para una v1
 
 ## Tareas de la fase actual
 
-- [x] 10.1 README con arquitectura, capturas y guía rápida
-- [x] 10.2 Docker Compose completo y `.env.example` documentados
-- [x] 10.3 Tests e2e del flujo principal (importar → recordar → pagar → conciliar)
-- [x] 10.4 Revisión de seguridad (secretos, RLS, rate limits, validaciones)
-- [x] 10.5 Guía de despliegue y release `v1.0.0`
+- [ ] 11.1 Postgres local (Docker) + migraciones propias + shim `auth`; pgTAP en verde
+- [ ] 11.2 Capa de datos `packages/db` (Drizzle, `withUser`, `admin`)
+- [ ] 11.3 Auth con Better Auth + `AuthGuard` por sesión
+- [ ] 11.4 Web: de supabase-js a Drizzle
+- [ ] 11.5 API: de supabase-js a la capa de datos
+- [ ] 11.6 Comprobantes en S3/R2 (+ disco local) y Realtime por polling
+- [ ] 11.7 Tests unitarios, e2e y CI sin Supabase
+- [ ] 11.8 Neon: docs, verificación con Neon real, tag `fase-11`, release `v2.0.0`
 
 ## Cómo correr el proyecto
 
