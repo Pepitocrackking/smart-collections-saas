@@ -15,3 +15,16 @@ export type PaymentReportStatus = z.infer<typeof paymentReportStatusSchema>;
 export const MESSAGE_CHANNELS = ["whatsapp", "email"] as const;
 export const messageChannelSchema = z.enum(MESSAGE_CHANNELS);
 export type MessageChannel = z.infer<typeof messageChannelSchema>;
+
+export const PAYMENT_METHOD_LABELS: Record<PaymentMethod, string> = {
+  pago_movil: "Pago Móvil",
+  zelle: "Zelle",
+  transferencia: "Transferencia bancaria",
+  efectivo: "Efectivo",
+};
+
+export const PAYMENT_REPORT_STATUS_LABELS: Record<PaymentReportStatus, string> = {
+  pending_approval: "Pendiente",
+  approved: "Aprobado",
+  rejected: "Rechazado",
+};

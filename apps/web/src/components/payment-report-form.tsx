@@ -2,15 +2,13 @@
 
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
-import { PAYMENT_METHODS, RECEIPT_LIMITS, formatUsd } from "@smart-collections/shared";
+import {
+  PAYMENT_METHODS,
+  PAYMENT_METHOD_LABELS,
+  RECEIPT_LIMITS,
+  formatUsd,
+} from "@smart-collections/shared";
 import { Field, FormMessage, Input, Select } from "@/components/ui/form";
-
-const METHOD_LABELS: Record<(typeof PAYMENT_METHODS)[number], string> = {
-  pago_movil: "Pago Móvil",
-  zelle: "Zelle",
-  transferencia: "Transferencia bancaria",
-  efectivo: "Efectivo",
-};
 
 interface Props {
   token: string;
@@ -105,7 +103,7 @@ export function PaymentReportForm({ token, balanceUsd, rateBs }: Props) {
           </option>
           {PAYMENT_METHODS.map((m) => (
             <option key={m} value={m}>
-              {METHOD_LABELS[m]}
+              {PAYMENT_METHOD_LABELS[m]}
             </option>
           ))}
         </Select>

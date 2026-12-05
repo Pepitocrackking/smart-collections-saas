@@ -122,4 +122,14 @@ test("portal: el cliente reporta un pago en Bs con comprobante y la factura pasa
   await login(page, "demo@smartcollections.test");
   await page.goto("/dashboard/facturas");
   await expect(page.getByRole("row", { name: new RegExp(number) })).toContainText("En revisión");
+
+  // En la bandeja: el reporte pendiente con comprobante abre por URL firmada (bucket privado)
+  await page.goto("/dashboard/pagos");
+  const report = page.getByRole("row", { name: new RegExp(number) });
+  await expect(report).toContainText("00998877");
+  await expect(report).toContainText("Bs 4.850,00");
+  const href = await report.getByRole("link", { name: "Ver comprobante" }).getAttribute("href");
+  const receipt = await page.request.get(href!);
+  expect(receipt.status()).toBe(200);
+  expect(receipt.headers()["content-type"]).toContain("image/png");
 });
