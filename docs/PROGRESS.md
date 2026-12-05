@@ -4,13 +4,15 @@
 
 **Repo:** https://github.com/Pepitocrackking/smart-collections-saas · **Rama:** main
 **Fase actual:** 11 — Migración de Supabase a Neon
-**Tarea actual:** 11.2 — Capa de datos `packages/db` · estado: PENDIENTE
+**Tarea actual:** 11.3 — Auth con Better Auth · estado: PENDIENTE
 
 ## Siguiente paso (concreto)
 
-Tarea 11.2: crear el paquete `packages/db` (`@smart-collections/db`): `drizzle-orm` + `pg`; esquema Drizzle introspectado de `db/` (`drizzle-kit pull` contra `postgresql://app:app@127.0.0.1:55432/smartcollections`, `pnpm pg:start && pnpm pg:reset` primero) incluyendo el esquema `auth`; `createDb(url)` con Pool; `db.admin` = conexión del propietario sin `set role` (equivale al service role); `db.withUser(userId, fn)` = transacción con `set local role authenticated` + `set_config('request.jwt.claims', …, true)` (RLS activa, igual que los pgTAP); helpers para llamar las funciones SQL (`import_invoices`, `submit_payment_report`, `review_payment_report`, `enqueue_messages`, `claim_queued_messages`, `dashboard_*`). Tests Jest contra el Postgres local: `withUser` aísla organizaciones y `admin` las ve todas. Todavía NO se toca web ni API (siguen con Supabase hasta 11.4/11.5).
+Tarea 11.3: Better Auth en la web. `pnpm --filter @smart-collections/web add better-auth`; `apps/web/src/lib/auth.ts` con `betterAuth({ database: drizzleAdapter(db.admin, { provider: "pg", schema: { user: users, session: sessions, account: accounts, verification: verifications } }), emailAndPassword: { enabled: true, autoSignIn: true }, advanced: { database: { generateId: () => crypto.randomUUID() } }, session/cookies, plugins: [nextCookies()] })` (las propiedades del esquema Drizzle son snake_case: mapéalas con `user: { fields: {...} }` o ajusta el esquema a camelCase si Better Auth lo exige; comprueba que `verifyPassword` de `better-auth/crypto` acepta el hash embebido en `db/seed.sql` y, si no, regenéralo con `hashPassword` y actualiza seed + demo); ruta `app/api/auth/[...all]/route.ts`; `lib/auth-actions.ts` (login/registro/logout) y `src/proxy.ts` pasan de Supabase Auth a Better Auth (`auth.api.getSession({ headers })`); `lib/org.ts#requireUser` devuelve `{ user }` desde la sesión. `AuthGuard` del API: valida el Bearer contra `auth.sessions` (token en claro que la web reenvía desde `session.session.token`) en vez de `supabase.auth.getUser`. Pruebas: unitario del guard + e2e `auth.spec.ts`. La web todavía usa supabase-js para DATOS hasta 11.4: durante 11.3 conviven (Better Auth para identidad; cuidado: RLS vía supabase-js necesita un JWT de Supabase, así que 11.3 y 11.4 se hacen seguidas en la misma rama de trabajo y solo se vuelve a commitear con e2e verde — si hace falta, commitea 11.3 con la web en modo transición documentado en este archivo).
 
 ## Último avance
+
+2026-12-05 — **Tarea 11.2**: `packages/db` (`@smart-collections/db`): esquema Drizzle a mano (numeric→number, fechas→string ISO, snake_case = columnas, así el código que recibía JSON de PostgREST no cambia), `createDb({url})` con `admin` (propietario, salta RLS) y `withUser(userId, fn)` (transacción con `set local role authenticated` + claims; valida uuid; revierte si falla) y `pgError(e)` que desenvuelve el error de `pg` que Drizzle esconde en `cause` (SQLSTATE y mensajes de las funciones SQL). 10 tests Jest contra el Postgres local (aislamiento, rol que no se filtra entre conexiones del pool, rollback, privilegio por columna, tipos, `dashboard_summary` por usuario).
 
 2026-12-05 — **Tarea 11.1**: Postgres 17 + pgTAP en Docker (`db/docker`, `pnpm pg:start`) con rol `app` no superusuario (imita a `neondb_owner`); `db/migrations` = las 11 migraciones sin Storage/Realtime + `00000000000000_platform.sql` (roles, esquema `auth` con tablas de Better Auth, `auth.uid()/jwt()/role()`, privilegios por defecto); `scripts/db.mjs` (`migrate|seed|demo|reset|test`) con `pg`, apto también para Neon; pgTAP en esquema `tap`. 140 aserciones en verde (142 − 2 de storage). `supabase/` sigue intacto hasta 11.8.
 
@@ -49,7 +51,7 @@ Tarea 11.2: crear el paquete `packages/db` (`@smart-collections/db`): `drizzle-o
 ## Tareas de la fase actual
 
 - [x] 11.1 Postgres local (Docker) + migraciones propias + shim `auth`; pgTAP en verde
-- [ ] 11.2 Capa de datos `packages/db` (Drizzle, `withUser`, `admin`)
+- [x] 11.2 Capa de datos `packages/db` (Drizzle, `withUser`, `admin`)
 - [ ] 11.3 Auth con Better Auth + `AuthGuard` por sesión
 - [ ] 11.4 Web: de supabase-js a Drizzle
 - [ ] 11.5 API: de supabase-js a la capa de datos
