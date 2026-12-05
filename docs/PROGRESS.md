@@ -4,13 +4,15 @@
 
 **Repo:** https://github.com/Pepitocrackking/smart-collections-saas · **Rama:** main
 **Fase actual:** 5 — Tasa BCV y portal público de pago
-**Tarea actual:** 5.1 — Servicio de tasa BCV · estado: PENDIENTE
+**Tarea actual:** 5.2 — Endpoint público por token · estado: PENDIENTE
 
 ## Siguiente paso (concreto)
 
-Fase 5, tarea 1: servicio de tasa BCV en el API (`apps/api/src/exchange-rates/`): cliente HTTP a `BCV_RATE_API_URL` (por defecto `https://ve.dolarapi.com/v1/dolares/oficial`, ver `.env.example`; usa `fetch` nativo con timeout y valida la respuesta con zod), caché diario en la tabla `exchange_rates` (fila global `org_id is null`, índice único por `rate_date`; solo escribe el service role), fallback a la última tasa guardada si la API externa falla, y override manual por organización (`exchange_rates.org_id = <org>`, lo fija un owner/admin vía `PUT /exchange-rates/override` con `AuthGuard` existente en `apps/api/src/auth/auth.guard.ts`). Un `@Cron` diario refresca la tasa y `GET /exchange-rates/current` devuelve la vigente para la org (override > global de hoy > última conocida). Tests unitarios con `fetch` simulado (éxito, caída de la API, respuesta inválida, override). Revisa primero las columnas reales de `exchange_rates` en `supabase/migrations/20261205000001_schema_base.sql`. Luego tareas 5.2 (endpoint público por token), 5.3 (`/pay/[token]`), 5.4 (reporte de pago + comprobante) y 5.5 (rate limiting).
+Fase 5, tarea 2: módulo `apps/api/src/portal/` con `GET /public/invoices/:token` (sin `AuthGuard`; acceso con service role por `invoices.public_token`, 64 hex; valida formato antes de consultar). Devuelve solo lo necesario: nº de factura, deudor (nombre), monto USD, pagado, saldo, vencimiento, estado efectivo, datos de pago de la org (`organizations.payment_methods_info`, nombre de la org) y tasa vigente vía `ExchangeRatesService.getCurrent(orgId)` con el equivalente en Bs (`usdToBs` de shared). Nunca expongas `id`, `org_id`, teléfono/correo ni notas. 404 genérico si el token no existe. Tipos de respuesta en `packages/shared`. Luego 5.3 (`/pay/[token]`), 5.4 (reporte de pago + comprobante) y 5.5 (rate limiting).
 
 ## Último avance
+
+2026-12-05 — Tarea 5.1: módulo `exchange-rates` (cliente DolarApi con zod + timeout, caché diario en `exchange_rates`, fallback a la última tasa, override manual del día por org, `@Cron` 06:00/13:00 Caracas, `GET /exchange-rates/current`, `PUT|DELETE /exchange-rates/override`). 43 tests api verificados y probado contra Supabase local y la API real.
 
 2026-12-05 — **Fase 4 COMPLETA** (tag `fase-4`): importación masiva CSV/Excel. API: `AuthGuard` (JWT Supabase), parser CSV/XLSX con límites (5 MB/5000 filas/50 columnas), `POST /imports/preview|validate|run`; SQL: `import_invoices` transaccional (todo o nada); web: `/dashboard/importar` (subida, mapeo autodetectado, validación por fila, importación y resumen); `examples/` con archivos estilo Saint, Odoo y Excel. Verificado: 53 tests shared, 29 api, 38 asserts pgTAP, 14 e2e Playwright, lint, prettier, build.
 
@@ -32,7 +34,7 @@ Fase 5, tarea 1: servicio de tasa BCV en el API (`apps/api/src/exchange-rates/`)
 
 ## Tareas de la fase actual
 
-- [ ] 5.1 Servicio de tasa BCV (API pública, caché diario, fallback + override manual)
+- [x] 5.1 Servicio de tasa BCV (API pública, caché diario, fallback + override manual)
 - [ ] 5.2 Endpoint público por token (solo lectura de lo necesario)
 - [ ] 5.3 Página `/pay/[token]` con desglose, métodos de pago y botón copiar
 - [ ] 5.4 Formulario de reporte de pago + subida de comprobante a Storage privado
@@ -45,7 +47,7 @@ pnpm install
 pnpm lint          # eslint
 pnpm format:check  # prettier
 pnpm --filter @smart-collections/api dev   # API en :4000
-pnpm --filter @smart-collections/api test   # 29 tests (importación)
+pnpm --filter @smart-collections/api test   # 43 tests
 pnpm --filter @smart-collections/api examples:xlsx   # regenera examples/facturas-excel.xlsx
 pnpm --filter @smart-collections/web dev   # web en :3000
 pnpm dev           # shared build + api y web en paralelo

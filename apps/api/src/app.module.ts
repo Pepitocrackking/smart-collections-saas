@@ -1,6 +1,7 @@
 import { Module } from "@nestjs/common";
 import { ConfigModule } from "@nestjs/config";
 import { ScheduleModule } from "@nestjs/schedule";
+import { ExchangeRatesModule } from "./exchange-rates/exchange-rates.module";
 import { HealthController } from "./health/health.controller";
 import { ImportsModule } from "./imports/imports.module";
 import { SupabaseModule } from "./supabase/supabase.module";
@@ -11,6 +12,7 @@ import { SupabaseModule } from "./supabase/supabase.module";
     ScheduleModule.forRoot(),
     SupabaseModule,
     ImportsModule,
+    ExchangeRatesModule,
   ],
   controllers: [HealthController],
 })
