@@ -1,11 +1,27 @@
 import { Injectable, Logger } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import type { InvoiceStatus, MessageChannel } from "@smart-collections/shared";
+import {
+  and,
+  asc,
+  debtors,
+  dunning_rules,
+  eq,
+  inArray,
+  invoices,
+  isNotNull,
+  lt,
+  message_logs,
+  organization_members,
+  organizations,
+  sql,
+  users,
+} from "@smart-collections/db";
+import { DbService } from "../db/db.service";
 import { caracasToday } from "../exchange-rates/bcv-client";
 import { ExchangeRatesService } from "../exchange-rates/exchange-rates.service";
 import type { OutboundMessage } from "../messaging/message-provider";
 import { MessagingService } from "../messaging/messaging.service";
-import { SupabaseService } from "../supabase/supabase.service";
 import {
   evaluateDunning,
   sentKey,
@@ -16,7 +32,6 @@ import {
 } from "./dunning-engine";
 import { decideOutcome } from "./queue";
 
-const PAGE = 1000;
 const BATCH = 50;
 
 export interface QueueSummary {
@@ -45,26 +60,6 @@ interface QueuedRow {
   body: string;
   attempts: number;
   is_manager_alert: boolean;
-}
-
-interface InvoiceRow {
-  id: string;
-  invoice_number: string;
-  amount_usd: number | string;
-  amount_paid_usd: number | string;
-  due_date: string;
-  status: InvoiceStatus;
-  public_token: string;
-  debtors: { name: string; whatsapp_phone: string; email: string | null } | null;
-}
-
-interface RuleRow {
-  id: string;
-  name: string;
-  days_offset: number;
-  channel: MessageChannel;
-  template: string;
-  notify_manager: boolean;
 }
 
 /** Un mensaje que saldría hoy, con lo necesario para mostrarlo en el simulador. */
@@ -101,7 +96,7 @@ export class DunningService {
   private readonly log = new Logger(DunningService.name);
 
   constructor(
-    private readonly supabase: SupabaseService,
+    private readonly dbs: DbService,
     private readonly rates: ExchangeRatesService,
     private readonly messaging: MessagingService,
     private readonly config: ConfigService,
@@ -115,33 +110,28 @@ export class DunningService {
     );
   }
 
-  /** PostgREST devuelve como máximo 1000 filas por consulta: se pagina hasta agotar. */
-  private async fetchAll<T>(
-    build: (
-      from: number,
-      to: number,
-    ) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>,
-  ): Promise<T[]> {
-    const all: T[] = [];
-    for (let from = 0; ; from += PAGE) {
-      const { data, error } = await build(from, from + PAGE - 1);
-      if (error) throw new Error(error.message);
-      all.push(...(data ?? []));
-      if (!data || data.length < PAGE) return all;
-    }
+  private get db() {
+    return this.dbs.db.admin;
   }
 
   /** Pasa a `overdue` las facturas pendientes cuya fecha ya pasó (día de Caracas). */
   async markOverdue(orgId: string | null, now: Date = new Date()): Promise<number> {
-    let q = this.supabase.admin
-      .from("invoices")
-      .update({ status: "overdue" })
-      .eq("status", "pending")
-      .lt("due_date", caracasToday(now));
-    if (orgId) q = q.eq("org_id", orgId);
-    const { data, error } = await q.select("id");
-    if (error) throw new Error(`No se pudieron marcar las vencidas: ${error.message}`);
-    return data?.length ?? 0;
+    try {
+      const done = await this.db
+        .update(invoices)
+        .set({ status: "overdue" })
+        .where(
+          and(
+            eq(invoices.status, "pending"),
+            lt(invoices.due_date, caracasToday(now)),
+            orgId ? eq(invoices.org_id, orgId) : undefined,
+          ),
+        )
+        .returning({ id: invoices.id });
+      return done.length;
+    } catch (e) {
+      throw new Error(`No se pudieron marcar las vencidas: ${(e as Error).message}`);
+    }
   }
 
   /** Contacto para alertas internas: el configurado en la org o, si no, el correo del propietario. */
@@ -151,18 +141,14 @@ export class DunningService {
   ) {
     let email = org.manager_email?.trim() || null;
     if (!email) {
-      const { data: owner } = await this.supabase.admin
-        .from("organization_members")
-        .select("user_id")
-        .eq("org_id", orgId)
-        .eq("role", "owner")
-        .order("created_at", { ascending: true })
-        .limit(1)
-        .maybeSingle();
-      if (owner?.user_id) {
-        const { data } = await this.supabase.admin.auth.admin.getUserById(owner.user_id as string);
-        email = data.user?.email ?? null;
-      }
+      const [owner] = await this.db
+        .select({ email: users.email })
+        .from(organization_members)
+        .innerJoin(users, eq(users.id, organization_members.user_id))
+        .where(and(eq(organization_members.org_id, orgId), eq(organization_members.role, "owner")))
+        .orderBy(asc(organization_members.created_at))
+        .limit(1);
+      email = owner?.email ?? null;
     }
     return { email, phone: org.manager_phone?.trim() || null };
   }
@@ -172,58 +158,60 @@ export class DunningService {
    * Lo usan la ejecución real y el simulador (dry-run).
    */
   async plan(orgId: string, now: Date = new Date()): Promise<EngineResult & { orgName: string }> {
-    const { data: org, error: orgError } = await this.supabase.admin
-      .from("organizations")
-      .select("name, manager_email, manager_phone")
-      .eq("id", orgId)
-      .maybeSingle();
-    if (orgError || !org) throw new Error(`Organización no encontrada: ${orgId}`);
+    const [org] = await this.db
+      .select({
+        name: organizations.name,
+        manager_email: organizations.manager_email,
+        manager_phone: organizations.manager_phone,
+      })
+      .from(organizations)
+      .where(eq(organizations.id, orgId))
+      .limit(1);
+    if (!org) throw new Error(`Organización no encontrada: ${orgId}`);
 
-    const { data: rules, error: rulesError } = await this.supabase.admin
-      .from("dunning_rules")
-      .select("id, name, days_offset, channel, template, notify_manager")
-      .eq("org_id", orgId)
-      .eq("active", true);
-    if (rulesError) throw new Error(rulesError.message);
-    const engineRules: EngineRule[] = ((rules ?? []) as RuleRow[]).map((r) => ({
+    const rules = await this.db
+      .select({
+        id: dunning_rules.id,
+        name: dunning_rules.name,
+        days_offset: dunning_rules.days_offset,
+        channel: dunning_rules.channel,
+        template: dunning_rules.template,
+        notify_manager: dunning_rules.notify_manager,
+      })
+      .from(dunning_rules)
+      .where(and(eq(dunning_rules.org_id, orgId), eq(dunning_rules.active, true)));
+    const engineRules: EngineRule[] = rules.map((r) => ({
       id: r.id,
       name: r.name,
       daysOffset: r.days_offset,
-      channel: r.channel,
+      channel: r.channel as MessageChannel,
       template: r.template,
       notifyManager: r.notify_manager,
     }));
-    if (engineRules.length === 0) return { planned: [], skipped: [], orgName: org.name as string };
+    if (engineRules.length === 0) return { planned: [], skipped: [], orgName: org.name };
 
-    const invoices = await this.fetchAll<InvoiceRow>(
-      (from, to) =>
-        this.supabase.admin
-          .from("invoices")
-          .select(
-            "id, invoice_number, amount_usd, amount_paid_usd, due_date, status, public_token, debtors(name, whatsapp_phone, email)",
-          )
-          .eq("org_id", orgId)
-          .in("status", ["pending", "overdue"])
-          .order("id")
-          .range(from, to) as unknown as PromiseLike<{
-          data: InvoiceRow[] | null;
-          error: { message: string } | null;
-        }>,
-    );
+    const openInvoices = await this.db
+      .select({
+        id: invoices.id,
+        invoice_number: invoices.invoice_number,
+        amount_usd: invoices.amount_usd,
+        amount_paid_usd: invoices.amount_paid_usd,
+        due_date: invoices.due_date,
+        status: invoices.status,
+        public_token: invoices.public_token,
+        debtor_name: debtors.name,
+        debtor_phone: debtors.whatsapp_phone,
+        debtor_email: debtors.email,
+      })
+      .from(invoices)
+      .innerJoin(debtors, eq(debtors.id, invoices.debtor_id))
+      .where(and(eq(invoices.org_id, orgId), inArray(invoices.status, ["pending", "overdue"])))
+      .orderBy(asc(invoices.id));
 
-    const sent = await this.fetchAll<{ invoice_id: string; rule_id: string }>(
-      (from, to) =>
-        this.supabase.admin
-          .from("message_logs")
-          .select("invoice_id, rule_id")
-          .eq("org_id", orgId)
-          .not("rule_id", "is", null)
-          .order("id")
-          .range(from, to) as unknown as PromiseLike<{
-          data: { invoice_id: string; rule_id: string }[] | null;
-          error: { message: string } | null;
-        }>,
-    );
+    const sent = await this.db
+      .select({ invoice_id: message_logs.invoice_id, rule_id: message_logs.rule_id })
+      .from(message_logs)
+      .where(and(eq(message_logs.org_id, orgId), isNotNull(message_logs.rule_id)));
 
     let rateBs: number | null = null;
     try {
@@ -234,34 +222,25 @@ export class DunningService {
 
     const ctx: EngineContext = {
       today: caracasToday(now),
-      orgName: org.name as string,
+      orgName: org.name,
       appUrl: this.appUrl,
       rateBs,
-      manager: await this.resolveManager(
-        orgId,
-        org as { manager_email: string | null; manager_phone: string | null },
-      ),
-      alreadySent: new Set(sent.map((s) => sentKey(s.invoice_id, s.rule_id))),
+      manager: await this.resolveManager(orgId, org),
+      alreadySent: new Set(sent.map((s) => sentKey(s.invoice_id, s.rule_id as string))),
     };
 
-    const engineInvoices: EngineInvoice[] = invoices
-      .filter((i) => i.debtors)
-      .map((i) => ({
-        id: i.id,
-        invoiceNumber: i.invoice_number,
-        amountUsd: Number(i.amount_usd),
-        amountPaidUsd: Number(i.amount_paid_usd),
-        dueDate: i.due_date,
-        status: i.status,
-        publicToken: i.public_token,
-        debtor: {
-          name: i.debtors!.name,
-          whatsappPhone: i.debtors!.whatsapp_phone,
-          email: i.debtors!.email,
-        },
-      }));
+    const engineInvoices: EngineInvoice[] = openInvoices.map((i) => ({
+      id: i.id,
+      invoiceNumber: i.invoice_number,
+      amountUsd: Number(i.amount_usd),
+      amountPaidUsd: Number(i.amount_paid_usd),
+      dueDate: i.due_date,
+      status: i.status as InvoiceStatus,
+      publicToken: i.public_token,
+      debtor: { name: i.debtor_name, whatsappPhone: i.debtor_phone, email: i.debtor_email },
+    }));
 
-    return { ...evaluateDunning(engineInvoices, engineRules, ctx), orgName: org.name as string };
+    return { ...evaluateDunning(engineInvoices, engineRules, ctx), orgName: org.name };
   }
 
   /**
@@ -275,47 +254,38 @@ export class DunningService {
 
     const invoiceIds = [...new Set([...planned, ...skipped].map((m) => m.invoiceId))];
     const ruleIds = [...new Set([...planned, ...skipped].map((m) => m.ruleId))];
-    const [invoicesRes, rulesRes] = await Promise.all([
+    const [invoiceRows, ruleRows] = await Promise.all([
       invoiceIds.length
-        ? this.supabase.admin
-            .from("invoices")
-            .select("id, invoice_number, public_token, debtors(name)")
-            .eq("org_id", orgId)
-            .in("id", invoiceIds)
-        : Promise.resolve({ data: [], error: null }),
+        ? this.db
+            .select({
+              id: invoices.id,
+              invoice_number: invoices.invoice_number,
+              public_token: invoices.public_token,
+              debtor_name: debtors.name,
+            })
+            .from(invoices)
+            .leftJoin(debtors, eq(debtors.id, invoices.debtor_id))
+            .where(and(eq(invoices.org_id, orgId), inArray(invoices.id, invoiceIds)))
+        : Promise.resolve([]),
       ruleIds.length
-        ? this.supabase.admin
-            .from("dunning_rules")
-            .select("id, name")
-            .eq("org_id", orgId)
-            .in("id", ruleIds)
-        : Promise.resolve({ data: [], error: null }),
+        ? this.db
+            .select({ id: dunning_rules.id, name: dunning_rules.name })
+            .from(dunning_rules)
+            .where(and(eq(dunning_rules.org_id, orgId), inArray(dunning_rules.id, ruleIds)))
+        : Promise.resolve([]),
     ]);
-    if (invoicesRes.error) throw new Error(invoicesRes.error.message);
-    if (rulesRes.error) throw new Error(rulesRes.error.message);
-    const invoices = new Map(
-      (
-        (invoicesRes.data ?? []) as unknown as {
-          id: string;
-          invoice_number: string;
-          public_token: string;
-          debtors: { name: string } | null;
-        }[]
-      ).map((i) => [i.id, i]),
-    );
-    const rules = new Map(
-      ((rulesRes.data ?? []) as { id: string; name: string }[]).map((r) => [r.id, r.name]),
-    );
+    const invoicesById = new Map(invoiceRows.map((i) => [i.id, i]));
+    const rules = new Map(ruleRows.map((r) => [r.id, r.name]));
 
     return {
       date: caracasToday(now),
       orgName,
       messages: planned.map((m) => {
-        const inv = invoices.get(m.invoiceId);
+        const inv = invoicesById.get(m.invoiceId);
         return {
           invoiceId: m.invoiceId,
           invoiceNumber: inv?.invoice_number ?? "—",
-          debtorName: inv?.debtors?.name ?? "—",
+          debtorName: inv?.debtor_name ?? "—",
           ruleId: m.ruleId,
           ruleName: rules.get(m.ruleId) ?? "—",
           channel: m.channel,
@@ -329,7 +299,7 @@ export class DunningService {
         };
       }),
       skipped: skipped.map((k) => ({
-        invoiceNumber: invoices.get(k.invoiceId)?.invoice_number ?? "—",
+        invoiceNumber: invoicesById.get(k.invoiceId)?.invoice_number ?? "—",
         ruleName: rules.get(k.ruleId) ?? "—",
         reason: k.reason,
       })),
@@ -349,12 +319,14 @@ export class DunningService {
       body: p.body,
       is_manager_alert: p.isManagerAlert,
     }));
-    const { data, error } = await this.supabase.admin.rpc("enqueue_messages", {
-      p_org: orgId,
-      p_rows: rows,
-    });
-    if (error) throw new Error(`No se pudieron encolar los mensajes: ${error.message}`);
-    return Number(data ?? 0);
+    try {
+      const res = await this.db.execute(
+        sql`select public.enqueue_messages(${orgId}::uuid, ${JSON.stringify(rows)}::jsonb) as n`,
+      );
+      return Number(res.rows[0]?.n ?? 0);
+    } catch (e) {
+      throw new Error(`No se pudieron encolar los mensajes: ${(e as Error).message}`);
+    }
   }
 
   /** Ejecución completa de una organización: marca vencidas, planifica, encola y envía. */
@@ -380,16 +352,15 @@ export class DunningService {
   async runAll(
     now: Date = new Date(),
   ): Promise<{ orgs: RunSummary[]; errors: { orgId: string; error: string }[] }> {
-    const { data, error } = await this.supabase.admin.from("organizations").select("id");
-    if (error) throw new Error(error.message);
+    const all = await this.db.select({ id: organizations.id }).from(organizations);
     const orgs: RunSummary[] = [];
     const errors: { orgId: string; error: string }[] = [];
-    for (const { id } of data ?? []) {
+    for (const { id } of all) {
       try {
-        orgs.push(await this.runForOrg(id as string, now));
+        orgs.push(await this.runForOrg(id, now));
       } catch (e) {
         this.log.error(`Falló la cobranza de la org ${String(id)}: ${(e as Error).message}`);
-        errors.push({ orgId: id as string, error: (e as Error).message });
+        errors.push({ orgId: id, error: (e as Error).message });
       }
     }
     return { orgs, errors };
@@ -405,23 +376,30 @@ export class DunningService {
     const delay = Number(this.config.get<string>("MESSAGING_SEND_DELAY_MS") ?? 0) || 0;
 
     for (let batch = 0; batch < maxBatches; batch++) {
-      const { data, error } = await this.supabase.admin.rpc("claim_queued_messages", {
-        p_limit: BATCH,
-      });
-      if (error) throw new Error(`No se pudo leer la cola: ${error.message}`);
-      const rows = (data ?? []) as QueuedRow[];
+      let rows: QueuedRow[];
+      try {
+        const res = await this.db.execute(
+          sql`select * from public.claim_queued_messages(${BATCH}::int)`,
+        );
+        rows = res.rows as unknown as QueuedRow[];
+      } catch (e) {
+        throw new Error(`No se pudo leer la cola: ${(e as Error).message}`);
+      }
       if (rows.length === 0) break;
 
       for (const row of rows) {
         if (!orgCache.has(row.org_id)) {
-          const { data: org } = await this.supabase.admin
-            .from("organizations")
-            .select("webhook_url, webhook_secret")
-            .eq("id", row.org_id)
-            .maybeSingle();
+          const [org] = await this.db
+            .select({
+              webhook_url: organizations.webhook_url,
+              webhook_secret: organizations.webhook_secret,
+            })
+            .from(organizations)
+            .where(eq(organizations.id, row.org_id))
+            .limit(1);
           orgCache.set(row.org_id, {
-            webhook_url: (org?.webhook_url as string | null) ?? null,
-            webhook_secret: (org?.webhook_secret as string | null) ?? null,
+            webhook_url: org?.webhook_url ?? null,
+            webhook_secret: org?.webhook_secret ?? null,
           });
         }
         const org = orgCache.get(row.org_id)!;
@@ -454,12 +432,14 @@ export class DunningService {
           };
         }
         const update = decideOutcome(result, row.attempts, now);
-        const { error: updError } = await this.supabase.admin
-          .from("message_logs")
-          .update({ ...update, provider: provider.name })
-          .eq("id", row.id);
-        if (updError)
-          this.log.error(`No se pudo actualizar el mensaje ${row.id}: ${updError.message}`);
+        try {
+          await this.db
+            .update(message_logs)
+            .set({ ...update, provider: provider.name })
+            .where(eq(message_logs.id, row.id));
+        } catch (e) {
+          this.log.error(`No se pudo actualizar el mensaje ${row.id}: ${(e as Error).message}`);
+        }
 
         if (update.status === "sent") summary.sent++;
         else if (update.status === "simulated") summary.simulated++;

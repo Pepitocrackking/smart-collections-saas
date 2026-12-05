@@ -1,5 +1,14 @@
 import Link from "next/link";
 import { describeOffset } from "@smart-collections/shared";
+import {
+  asc,
+  debtors as debtorsTable,
+  desc,
+  dunning_rules,
+  eq,
+  invoices as invoicesTable,
+  message_logs,
+} from "@smart-collections/db";
 import { DunningSimulator } from "@/components/dunning-simulator";
 import { RunDunningButton } from "@/components/run-dunning-button";
 import { EmptyState, PageHeader, linkButton } from "@/components/ui/misc";
@@ -24,19 +33,43 @@ const LOG_BADGE: Record<string, string> = {
 };
 
 export default async function DunningPage() {
-  const { supabase, role } = await requireOrg();
-  const { data: rules } = await supabase
-    .from("dunning_rules")
-    .select("id, name, days_offset, channel, template, notify_manager, active")
-    .order("days_offset", { ascending: true });
+  const { run, role } = await requireOrg();
+  const { rules, logs } = await run(async (tx) => ({
+    rules: await tx
+      .select({
+        id: dunning_rules.id,
+        name: dunning_rules.name,
+        days_offset: dunning_rules.days_offset,
+        channel: dunning_rules.channel,
+        template: dunning_rules.template,
+        notify_manager: dunning_rules.notify_manager,
+        active: dunning_rules.active,
+      })
+      .from(dunning_rules)
+      .orderBy(asc(dunning_rules.days_offset)),
+    logs: await tx
+      .select({
+        id: message_logs.id,
+        channel: message_logs.channel,
+        provider: message_logs.provider,
+        recipient: message_logs.recipient,
+        status: message_logs.status,
+        attempts: message_logs.attempts,
+        error: message_logs.error,
+        is_manager_alert: message_logs.is_manager_alert,
+        created_at: message_logs.created_at,
+        sent_at: message_logs.sent_at,
+        invoice_id: invoicesTable.id,
+        invoice_number: invoicesTable.invoice_number,
+        debtor_name: debtorsTable.name,
+      })
+      .from(message_logs)
+      .leftJoin(invoicesTable, eq(invoicesTable.id, message_logs.invoice_id))
+      .leftJoin(debtorsTable, eq(debtorsTable.id, invoicesTable.debtor_id))
+      .orderBy(desc(message_logs.created_at))
+      .limit(30),
+  }));
   const writable = canWrite(role);
-  const { data: logs } = await supabase
-    .from("message_logs")
-    .select(
-      "id, channel, provider, recipient, status, attempts, error, is_manager_alert, created_at, sent_at, invoices(id, invoice_number, debtors(name))",
-    )
-    .order("created_at", { ascending: false })
-    .limit(30);
 
   return (
     <>
@@ -55,9 +88,9 @@ export default async function DunningPage() {
         }
       />
 
-      {writable && !!rules?.length && <DunningSimulator />}
+      {writable && rules.length > 0 && <DunningSimulator />}
 
-      {!rules?.length ? (
+      {!rules.length ? (
         <EmptyState
           title="Aún no tienes reglas"
           description="Crea tu primera regla, por ejemplo un recordatorio 3 días antes del vencimiento."
@@ -113,7 +146,7 @@ export default async function DunningPage() {
       )}
 
       <h2 className="mb-3 mt-10 text-lg font-semibold">Historial de envíos</h2>
-      {!logs?.length ? (
+      {!logs.length ? (
         <p className="text-sm text-slate-600">
           Aún no se ha enviado ningún recordatorio. Pulsa «Ejecutar ahora» o espera al proceso
           diario.
@@ -137,15 +170,15 @@ export default async function DunningPage() {
                     {when.format(new Date(m.sent_at ?? m.created_at))}
                   </td>
                   <td className="px-4 py-3">
-                    {m.invoices ? (
+                    {m.invoice_id ? (
                       <>
                         <Link
-                          href={`/dashboard/facturas/${m.invoices.id}`}
+                          href={`/dashboard/facturas/${m.invoice_id}`}
                           className="font-medium text-indigo-700 hover:underline"
                         >
-                          {m.invoices.invoice_number}
+                          {m.invoice_number}
                         </Link>
-                        <p className="text-xs text-slate-500">{m.invoices.debtors?.name}</p>
+                        <p className="text-xs text-slate-500">{m.debtor_name}</p>
                       </>
                     ) : (
                       "—"

@@ -2,7 +2,8 @@ import { ConfigService } from "@nestjs/config";
 import type { ExchangeRatesService } from "../exchange-rates/exchange-rates.service";
 import type { MessageProvider, SendResult } from "../messaging/message-provider";
 import type { MessagingService } from "../messaging/messaging.service";
-import type { SupabaseService } from "../supabase/supabase.service";
+import type { DbService } from "../db/db.service";
+import { fakeDbService } from "../db/testing";
 import { DunningService } from "./dunning.service";
 
 const NOW = new Date("2026-12-05T15:00:00Z");
@@ -24,53 +25,23 @@ function row(o: Record<string, unknown> = {}) {
 }
 
 function setup(rows: ReturnType<typeof row>[], results: SendResult[]) {
-  const updates: { id: string; patch: Record<string, unknown> }[] = [];
-  let claimed = false;
-  const supabase = {
-    admin: {
-      rpc: jest.fn(() => {
-        const data = claimed ? [] : rows;
-        claimed = true;
-        return Promise.resolve({ data, error: null });
-      }),
-      from: (table: string) => {
-        if (table === "organizations") {
-          const q = {
-            select: () => q,
-            eq: () => q,
-            maybeSingle: () =>
-              Promise.resolve({
-                data: { webhook_url: "https://hook.example", webhook_secret: "s" },
-                error: null,
-              }),
-          };
-          return q;
-        }
-        // message_logs
-        let patch: Record<string, unknown> = {};
-        const q = {
-          update: (p: Record<string, unknown>) => ((patch = p), q),
-          eq: (_c: string, id: string) => {
-            updates.push({ id, patch });
-            return Promise.resolve({ error: null });
-          },
-        };
-        return q;
-      },
-    },
-  } as unknown as SupabaseService;
-
+  // 1.ª llamada a execute() = reservar la cola; las siguientes ya no traen nada
+  const execute = jest.fn().mockResolvedValueOnce({ rows }).mockResolvedValue({ rows: [] });
+  const fake = fakeDbService({
+    rows: [{ webhook_url: "https://hook.example", webhook_secret: "s" }],
+    execute,
+  });
   const send = jest.fn();
   results.forEach((r) => send.mockResolvedValueOnce(r));
   const provider: MessageProvider = { name: "fake", send };
   const messaging = { providerFor: () => provider } as unknown as MessagingService;
   const service = new DunningService(
-    supabase,
+    fake.service as unknown as DbService,
     {} as ExchangeRatesService,
     messaging,
     new ConfigService({}),
   );
-  return { service, updates, send };
+  return { service, updates: fake.updates, send, fake };
 }
 
 describe("DunningService.processQueue", () => {
@@ -146,39 +117,18 @@ describe("DunningService.processQueue", () => {
 
 describe("DunningService.simulate (dry-run)", () => {
   function simSetup() {
-    const writes: string[] = [];
-    const q = (table: string, rows: unknown[]) => {
-      const chain: Record<string, unknown> = {
-        select: () => chain,
-        eq: () => chain,
-        in: () => Promise.resolve({ data: rows, error: null }),
-        insert: () => (writes.push(`insert:${table}`), chain),
-        update: () => (writes.push(`update:${table}`), chain),
-      };
-      return chain;
-    };
-    const supabase = {
-      admin: {
-        rpc: jest.fn(() => (writes.push("rpc"), Promise.resolve({ data: 0, error: null }))),
-        from: (table: string) =>
-          table === "invoices"
-            ? q(table, [
-                {
-                  id: "inv-1",
-                  invoice_number: "F-1",
-                  public_token: "tok",
-                  debtors: { name: "Ana" },
-                },
-              ])
-            : q(table, [{ id: "r1", name: "Aviso" }]),
-      },
-    } as unknown as SupabaseService;
+    const fake = fakeDbService({
+      selects: [
+        [{ id: "inv-1", invoice_number: "F-1", public_token: "tok", debtor_name: "Ana" }],
+        [{ id: "r1", name: "Aviso" }],
+      ],
+    });
     const send = jest.fn();
     const messaging = {
       providerFor: () => ({ name: "simulated", send }),
     } as unknown as MessagingService;
     const service = new DunningService(
-      supabase,
+      fake.service as unknown as DbService,
       {} as ExchangeRatesService,
       messaging,
       new ConfigService({}),
@@ -199,7 +149,7 @@ describe("DunningService.simulate (dry-run)", () => {
       ],
       skipped: [{ invoiceId: "inv-1", ruleId: "r1", reason: "already_sent" }],
     });
-    return { service, writes, send };
+    return { service, writes: fake.writes, send };
   }
 
   it("devuelve los mensajes enriquecidos y no escribe ni envía nada", async () => {

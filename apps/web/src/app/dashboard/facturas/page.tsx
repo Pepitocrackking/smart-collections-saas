@@ -5,6 +5,7 @@ import {
   invoiceStatusSchema,
   type InvoiceStatus,
 } from "@smart-collections/shared";
+import { asc, debtors as debtorsTable, eq, invoices as invoicesTable } from "@smart-collections/db";
 import { CopyButton } from "@/components/copy-button";
 import { EmptyState, PageHeader, StatusBadge, linkButton } from "@/components/ui/misc";
 import { canWrite, requireOrg } from "@/lib/org";
@@ -26,15 +27,26 @@ export default async function InvoicesPage({
 }) {
   const { estado } = await searchParams;
   const filter = invoiceStatusSchema.safeParse(estado);
-  const { supabase, role } = await requireOrg();
+  const { run, role } = await requireOrg();
 
-  const { data } = await supabase
-    .from("invoices")
-    .select("id, invoice_number, amount_usd, due_date, status, public_token, debtors(name)")
-    .order("due_date", { ascending: true });
+  const data = await run((tx) =>
+    tx
+      .select({
+        id: invoicesTable.id,
+        invoice_number: invoicesTable.invoice_number,
+        amount_usd: invoicesTable.amount_usd,
+        due_date: invoicesTable.due_date,
+        status: invoicesTable.status,
+        public_token: invoicesTable.public_token,
+        debtor_name: debtorsTable.name,
+      })
+      .from(invoicesTable)
+      .leftJoin(debtorsTable, eq(debtorsTable.id, invoicesTable.debtor_id))
+      .orderBy(asc(invoicesTable.due_date)),
+  );
 
   const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
-  const invoices = (data ?? [])
+  const invoices = data
     .map((i) => ({ ...i, shown: effectiveInvoiceStatus(i.status as InvoiceStatus, i.due_date) }))
     .filter((i) => !filter.success || i.shown === filter.data);
 
@@ -110,7 +122,7 @@ export default async function InvoicesPage({
                       {i.invoice_number}
                     </Link>
                   </td>
-                  <td className="px-4 py-3">{i.debtors?.name ?? "—"}</td>
+                  <td className="px-4 py-3">{i.debtor_name ?? "—"}</td>
                   <td className="px-4 py-3 text-right tabular-nums">
                     {formatUsd(Number(i.amount_usd))}
                   </td>

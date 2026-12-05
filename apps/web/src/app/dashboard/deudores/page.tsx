@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { asc, debtors as debtorsTable, ilike, or } from "@smart-collections/db";
 import { EmptyState, PageHeader, linkButton } from "@/components/ui/misc";
 import { canWrite, requireOrg } from "@/lib/org";
 
@@ -10,15 +11,27 @@ export default async function DebtorsPage({
   searchParams: Promise<{ q?: string }>;
 }) {
   const { q } = await searchParams;
-  const { supabase, role } = await requireOrg();
+  const { run, role } = await requireOrg();
 
-  let query = supabase
-    .from("debtors")
-    .select("id, name, tax_id, email, whatsapp_phone")
-    .order("name");
-  const term = q?.trim().replace(/[%,()]/g, "");
-  if (term) query = query.or(`name.ilike.%${term}%,tax_id.ilike.%${term}%`);
-  const { data: debtors } = await query;
+  // se quitan comodines de LIKE para que el texto buscado se tome literal
+  const term = q?.trim().replace(/[%_\\,()]/g, "");
+  const debtors = await run((tx) =>
+    tx
+      .select({
+        id: debtorsTable.id,
+        name: debtorsTable.name,
+        tax_id: debtorsTable.tax_id,
+        email: debtorsTable.email,
+        whatsapp_phone: debtorsTable.whatsapp_phone,
+      })
+      .from(debtorsTable)
+      .where(
+        term
+          ? or(ilike(debtorsTable.name, `%${term}%`), ilike(debtorsTable.tax_id, `%${term}%`))
+          : undefined,
+      )
+      .orderBy(asc(debtorsTable.name)),
+  );
 
   return (
     <>
@@ -42,7 +55,7 @@ export default async function DebtorsPage({
           className="w-full max-w-sm rounded-md border border-slate-300 bg-white px-3 py-2 text-sm shadow-sm outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200"
         />
       </form>
-      {!debtors?.length ? (
+      {!debtors.length ? (
         <EmptyState
           title={term ? "Sin resultados" : "Aún no tienes deudores"}
           description={

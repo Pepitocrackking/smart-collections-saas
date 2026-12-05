@@ -1,8 +1,10 @@
 "use server";
 
 import { redirect } from "next/navigation";
+import { headers } from "next/headers";
+import { APIError } from "better-auth/api";
 import { z } from "zod";
-import { createClient } from "@/lib/supabase/server";
+import { getAuth } from "@/lib/auth";
 import { parseForm, type FormState } from "@/lib/forms";
 
 const credentialsSchema = z.object({
@@ -14,10 +16,13 @@ export async function loginAction(_prev: FormState, formData: FormData): Promise
   const parsed = parseForm(credentialsSchema, formData);
   if (parsed.error) return { ...parsed.error, values: { email: parsed.error.values?.email ?? "" } };
 
-  const supabase = await createClient();
-  const { error } = await supabase.auth.signInWithPassword(parsed.data);
-  if (error) {
-    return { message: "Correo o contraseña incorrectos.", values: { email: parsed.data.email } };
+  try {
+    await getAuth().api.signInEmail({ body: parsed.data, headers: await headers() });
+  } catch (e) {
+    if (e instanceof APIError) {
+      return { message: "Correo o contraseña incorrectos.", values: { email: parsed.data.email } };
+    }
+    throw e;
   }
   redirect("/dashboard");
 }
@@ -26,26 +31,28 @@ export async function registerAction(_prev: FormState, formData: FormData): Prom
   const parsed = parseForm(credentialsSchema, formData);
   if (parsed.error) return { ...parsed.error, values: { email: parsed.error.values?.email ?? "" } };
 
-  const supabase = await createClient();
-  const { data, error } = await supabase.auth.signUp(parsed.data);
-  if (error) {
-    const msg = /already|registered/i.test(error.message)
-      ? "Ese correo ya tiene una cuenta. Inicia sesión."
-      : "No se pudo crear la cuenta. Inténtalo de nuevo.";
-    return { message: msg, values: { email: parsed.data.email } };
-  }
-  // Con confirmación de correo activa (Supabase cloud) no hay sesión todavía
-  if (!data.session) {
-    return {
-      ok: true,
-      message: "Cuenta creada. Revisa tu correo para confirmarla e inicia sesión.",
-    };
+  try {
+    await getAuth().api.signUpEmail({
+      // el nombre es obligatorio en Better Auth; aún no se pide en el formulario
+      body: { ...parsed.data, name: parsed.data.email.split("@")[0] ?? "usuario" },
+      headers: await headers(),
+    });
+  } catch (e) {
+    if (e instanceof APIError) {
+      const exists = /exist|already/i.test(`${e.body?.code ?? ""} ${e.message}`);
+      return {
+        message: exists
+          ? "Ese correo ya tiene una cuenta. Inicia sesión."
+          : "No se pudo crear la cuenta. Inténtalo de nuevo.",
+        values: { email: parsed.data.email },
+      };
+    }
+    throw e;
   }
   redirect("/onboarding");
 }
 
 export async function logoutAction() {
-  const supabase = await createClient();
-  await supabase.auth.signOut();
+  await getAuth().api.signOut({ headers: await headers() });
   redirect("/login");
 }

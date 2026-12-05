@@ -3,23 +3,23 @@ import type { NestExpressApplication } from "@nestjs/platform-express";
 import { Test } from "@nestjs/testing";
 import request from "supertest";
 import { ExchangeRatesService } from "../exchange-rates/exchange-rates.service";
-import { SupabaseService } from "../supabase/supabase.service";
+import { fakeSessionResolver } from "../auth/testing";
+import { SessionResolver } from "../auth/session-resolver";
+import { DbService } from "../db/db.service";
+import { fakeDbService } from "../db/testing";
+import { RECEIPT_STORAGE } from "../storage/storage.module";
 import { PortalModule } from "./portal.module";
 
 const tok = (c: string) => c.repeat(64);
 
-function fakeSupabase() {
-  const q = {
-    select: () => q,
-    eq: () => q,
-    maybeSingle: () => Promise.resolve({ data: null, error: null }), // 404: lo que importa es el conteo
-  };
-  return { admin: { from: () => q } };
-}
-
 async function makeApp(): Promise<INestApplication> {
   const moduleRef = await Test.createTestingModule({ imports: [PortalModule] })
-    .useMocker((t) => (t === SupabaseService ? fakeSupabase() : undefined))
+    .useMocker((t) => {
+      if (t === DbService) return fakeDbService().service; // sin filas: 404, lo que importa es el conteo
+      if (t === RECEIPT_STORAGE) return {};
+      if (t === SessionResolver) return fakeSessionResolver(null);
+      return undefined;
+    })
     .overrideProvider(ExchangeRatesService)
     .useValue({ getCurrent: jest.fn() })
     .compile();

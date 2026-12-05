@@ -1,7 +1,11 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import type { ReactNode } from "react";
+import { getSession } from "@/lib/session";
 
-export default function AuthLayout({ children }: { children: ReactNode }) {
+export default async function AuthLayout({ children }: { children: ReactNode }) {
+  // quien ya tiene sesión válida no necesita ver /login ni /register
+  if (await getSession()) redirect("/dashboard");
   return (
     <main className="flex min-h-screen flex-col items-center justify-center px-4 py-10">
       <Link href="/" className="mb-6 text-xl font-bold tracking-tight text-indigo-700">

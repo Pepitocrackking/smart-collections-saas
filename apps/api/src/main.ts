@@ -6,6 +6,7 @@ import { AppModule } from "./app.module";
 
 async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
+  app.enableShutdownHooks(); // cierra el pool de Postgres al terminar
   // La IP real del cliente llega en X-Forwarded-For desde el servidor web (red privada). Solo se
   // confía en ese encabezado si quien conecta es un proxy local/privado: así un atacante que llame
   // al API directamente desde Internet no puede falsear su IP para saltarse el rate limiting.

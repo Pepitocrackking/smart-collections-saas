@@ -3,7 +3,8 @@ import { ConfigService } from "@nestjs/config";
 import { Test } from "@nestjs/testing";
 import { ThrottlerModule } from "@nestjs/throttler";
 import request from "supertest";
-import { SupabaseService } from "../supabase/supabase.service";
+import { fakeSessionResolver } from "../auth/testing";
+import { SessionResolver } from "../auth/session-resolver";
 import { DunningController } from "./dunning.controller";
 import { DunningService } from "./dunning.service";
 import { AuthGuard } from "../auth/auth.guard";
@@ -16,29 +17,6 @@ const service = {
     .mockResolvedValue({ date: "2026-12-05", orgName: "X", messages: [], skipped: [] }),
 };
 
-function fakeSupabase(role: "owner" | "admin" | "viewer") {
-  const q = {
-    select: () => q,
-    eq: () => q,
-    order: () => q,
-    limit: () => q,
-    maybeSingle: () => Promise.resolve({ data: { org_id: "org-1", role }, error: null }),
-  };
-  return {
-    admin: {
-      auth: {
-        getUser: (t: string) =>
-          Promise.resolve(
-            t === "valido"
-              ? { data: { user: { id: "u1" } }, error: null }
-              : { data: { user: null }, error: { message: "bad" } },
-          ),
-      },
-      from: () => q,
-    },
-  };
-}
-
 async function makeApp(
   role: "owner" | "admin" | "viewer",
   secret?: string,
@@ -49,7 +27,7 @@ async function makeApp(
     providers: [
       AuthGuard,
       { provide: DunningService, useValue: service },
-      { provide: SupabaseService, useValue: fakeSupabase(role) },
+      { provide: SessionResolver, useValue: fakeSessionResolver(role) },
       {
         provide: ConfigService,
         useValue: new ConfigService(secret ? { CRON_SECRET: secret } : {}),
@@ -137,7 +115,7 @@ describe("DunningController", () => {
       providers: [
         AuthGuard,
         { provide: DunningService, useValue: service },
-        { provide: SupabaseService, useValue: fakeSupabase("owner") },
+        { provide: SessionResolver, useValue: fakeSessionResolver("owner") },
         {
           provide: ConfigService,
           useValue: new ConfigService({ CRON_SECRET: "super-secreto-largo" }),

@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import {
   BadRequestException,
   ConflictException,
+  Inject,
   Injectable,
   Logger,
   NotFoundException,
@@ -20,9 +21,11 @@ import {
   type PaymentReportResponse,
   type PublicInvoiceView,
 } from "@smart-collections/shared";
+import { debtors, eq, invoices, organizations, pgError, sql } from "@smart-collections/db";
 import { caracasToday } from "../exchange-rates/bcv-client";
 import { ExchangeRatesService } from "../exchange-rates/exchange-rates.service";
-import { SupabaseService } from "../supabase/supabase.service";
+import { DbService } from "../db/db.service";
+import { RECEIPT_STORAGE, type ReceiptStorage } from "../storage/storage.module";
 import { detectReceipt } from "./receipt-file";
 
 type Methods = PublicInvoiceView["paymentMethods"];
@@ -75,14 +78,16 @@ function parseAmount(raw: unknown): number {
 }
 
 interface InvoiceRow {
+  id: string;
   org_id: string;
   invoice_number: string;
   amount_usd: number | string;
   amount_paid_usd: number | string;
   due_date: string;
   status: InvoiceStatus;
-  debtors: { name: string } | null;
-  organizations: { name: string; payment_methods_info: unknown } | null;
+  debtor_name: string | null;
+  org_name: string | null;
+  payment_methods_info: unknown;
 }
 
 @Injectable()
@@ -90,26 +95,40 @@ export class PortalService {
   private readonly log = new Logger(PortalService.name);
 
   constructor(
-    private readonly supabase: SupabaseService,
+    private readonly dbs: DbService,
     private readonly rates: ExchangeRatesService,
+    @Inject(RECEIPT_STORAGE) private readonly storage: ReceiptStorage,
   ) {}
 
   /** Busca la factura por token. Respuesta idéntica (404) para token mal formado o inexistente. */
   async findInvoiceByToken(token: string) {
     if (!PUBLIC_TOKEN_REGEX.test(token)) throw new NotFoundException("Enlace no válido.");
-    const { data, error } = await this.supabase.admin
-      .from("invoices")
-      .select(
-        "id, org_id, invoice_number, amount_usd, amount_paid_usd, due_date, status, debtors(name), organizations(name, payment_methods_info)",
-      )
-      .eq("public_token", token)
-      .maybeSingle();
-    if (error) {
-      this.log.error(`Error consultando factura por token: ${error.message}`);
+    let row: InvoiceRow | undefined;
+    try {
+      [row] = (await this.dbs.db.admin
+        .select({
+          id: invoices.id,
+          org_id: invoices.org_id,
+          invoice_number: invoices.invoice_number,
+          amount_usd: invoices.amount_usd,
+          amount_paid_usd: invoices.amount_paid_usd,
+          due_date: invoices.due_date,
+          status: invoices.status,
+          debtor_name: debtors.name,
+          org_name: organizations.name,
+          payment_methods_info: organizations.payment_methods_info,
+        })
+        .from(invoices)
+        .leftJoin(debtors, eq(debtors.id, invoices.debtor_id))
+        .leftJoin(organizations, eq(organizations.id, invoices.org_id))
+        .where(eq(invoices.public_token, token))
+        .limit(1)) as unknown as InvoiceRow[];
+    } catch (e) {
+      this.log.error(`Error consultando factura por token: ${(e as Error).message}`);
       throw new NotFoundException("Enlace no válido.");
     }
-    if (!data) throw new NotFoundException("Enlace no válido.");
-    return data as unknown as InvoiceRow & { id: string };
+    if (!row) throw new NotFoundException("Enlace no válido.");
+    return row;
   }
 
   async getView(token: string, now: Date = new Date()): Promise<PublicInvoiceView> {
@@ -127,8 +146,8 @@ export class PortalService {
     }
 
     return {
-      organizationName: inv.organizations?.name ?? "",
-      debtorName: inv.debtors?.name ?? "",
+      organizationName: inv.org_name ?? "",
+      debtorName: inv.debtor_name ?? "",
       invoiceNumber: inv.invoice_number,
       amountUsd,
       amountPaidUsd,
@@ -136,7 +155,7 @@ export class PortalService {
       dueDate: inv.due_date,
       status: effectiveInvoiceStatus(inv.status, inv.due_date, today),
       daysPastDue: daysPastDue(inv.due_date, today),
-      paymentMethods: sanitizePaymentMethods(inv.organizations?.payment_methods_info),
+      paymentMethods: sanitizePaymentMethods(inv.payment_methods_info),
       rate,
       balanceBs: rate ? usdToBs(balanceUsd, rate.rateBs) : null,
     };
@@ -201,36 +220,33 @@ export class PortalService {
     let receiptPath: string | null = null;
     if (file && receipt) {
       receiptPath = `${inv.org_id}/${inv.id}/${randomUUID()}.${receipt.ext}`;
-      const { error: upError } = await this.supabase.admin.storage
-        .from("payment_receipts")
-        .upload(receiptPath, file.buffer, { contentType: receipt.mime, upsert: false });
-      if (upError) {
-        this.log.error(`No se pudo subir el comprobante: ${upError.message}`);
+      try {
+        await this.storage.put(receiptPath, file.buffer, receipt.mime);
+      } catch (e) {
+        this.log.error(`No se pudo subir el comprobante: ${(e as Error).message}`);
         throw new ServiceUnavailableException(
           "No se pudo guardar el comprobante. Intenta de nuevo.",
         );
       }
     }
 
-    const { data, error } = await this.supabase.admin.rpc("submit_payment_report", {
-      p_invoice_id: inv.id,
-      p_method: input.method,
-      p_reference: input.referenceNumber,
-      p_amount_usd: amountUsd,
-      p_currency: input.currency,
-      p_amount_original: input.amountReported,
-      p_rate_bs: rateBs,
-      p_receipt_path: receiptPath,
-    });
-
-    if (error) {
+    let reportId: string;
+    try {
+      const res = await this.dbs.db.admin.execute(sql`select public.submit_payment_report(
+        ${inv.id}::uuid, ${input.method}::text, ${input.referenceNumber}::text, ${amountUsd}::numeric,
+        ${input.currency}::text, ${input.amountReported}::numeric, ${rateBs}::numeric,
+        ${receiptPath}::text) as id`);
+      reportId = String(res.rows[0]?.id);
+    } catch (e) {
       // no dejamos comprobantes huérfanos si el reporte no se guardó
       if (receiptPath) {
-        await this.supabase.admin.storage.from("payment_receipts").remove([receiptPath]);
+        await this.storage.remove(receiptPath).catch((err: Error) => {
+          this.log.warn(`No se pudo borrar el comprobante huérfano: ${err.message}`);
+        });
       }
-      throw this.mapReportError(error.message);
+      throw this.mapReportError(pgError(e)?.message ?? (e as Error).message);
     }
-    return { id: data as string, amountUsd, receiptUploaded: receiptPath !== null };
+    return { id: reportId, amountUsd, receiptUploaded: receiptPath !== null };
   }
 
   private mapReportError(message: string): Error {

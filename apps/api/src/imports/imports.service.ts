@@ -4,7 +4,8 @@ import type {
   ImportRunResponse,
   ImportValidationResponse,
 } from "@smart-collections/shared";
-import { SupabaseService } from "../supabase/supabase.service";
+import { and, eq, inArray, invoices, sql } from "@smart-collections/db";
+import { DbService } from "../db/db.service";
 import { validateTable, type ValidationOutcome } from "./import-validation";
 import type { ParsedTable } from "./file-parser";
 
@@ -12,20 +13,27 @@ const LOOKUP_CHUNK = 200;
 
 @Injectable()
 export class ImportsService {
-  constructor(private readonly supabase: SupabaseService) {}
+  constructor(private readonly dbs: DbService) {}
 
   /** Nº de factura que ya existen en la organización (la org siempre sale del guard, no del cliente). */
   private async existingInvoiceNumbers(orgId: string, numbers: string[]): Promise<Set<string>> {
     const found = new Set<string>();
     for (let i = 0; i < numbers.length; i += LOOKUP_CHUNK) {
-      const { data, error } = await this.supabase.admin
-        .from("invoices")
-        .select("invoice_number")
-        .eq("org_id", orgId)
-        .in("invoice_number", numbers.slice(i, i + LOOKUP_CHUNK));
-      if (error)
+      let data: { invoice_number: string }[];
+      try {
+        data = await this.dbs.db.admin
+          .select({ invoice_number: invoices.invoice_number })
+          .from(invoices)
+          .where(
+            and(
+              eq(invoices.org_id, orgId),
+              inArray(invoices.invoice_number, numbers.slice(i, i + LOOKUP_CHUNK)),
+            ),
+          );
+      } catch {
         throw new InternalServerErrorException("No se pudo comprobar las facturas existentes.");
-      for (const r of data ?? []) found.add(r.invoice_number as string);
+      }
+      for (const r of data) found.add(r.invoice_number);
     }
     return found;
   }
@@ -57,20 +65,22 @@ export class ImportsService {
     let debtorsReused = 0;
     let raceSkipped = 0;
     if (valid.length > 0) {
-      const { data, error } = await this.supabase.admin.rpc("import_invoices", {
-        p_org: orgId,
-        p_rows: valid.map((v) => v.data),
-      });
-      if (error)
-        throw new InternalServerErrorException(
-          "No se pudo completar la importación; no se guardó nada.",
-        );
-      const result = data as {
+      let result: {
         invoices_created: number;
         invoices_skipped: number;
         debtors_created: number;
         debtors_reused: number;
       };
+      try {
+        const res = await this.dbs.db.admin.execute(
+          sql`select public.import_invoices(${orgId}::uuid, ${JSON.stringify(valid.map((v) => v.data))}::jsonb) as result`,
+        );
+        result = res.rows[0]?.result as typeof result;
+      } catch {
+        throw new InternalServerErrorException(
+          "No se pudo completar la importación; no se guardó nada.",
+        );
+      }
       invoices = result.invoices_created;
       raceSkipped = result.invoices_skipped; // otra importación creó el mismo nº entre medio
       debtorsCreated = result.debtors_created;

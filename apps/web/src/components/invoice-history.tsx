@@ -3,8 +3,10 @@ import {
   type InvoiceEventKind,
   type MessageChannel,
 } from "@smart-collections/shared";
+import { desc, eq, invoice_events, message_logs } from "@smart-collections/db";
 import { Card } from "@/components/ui/misc";
-import { createClient } from "@/lib/supabase/server";
+import { runAs } from "@/lib/org";
+import { requireUser } from "@/lib/session";
 
 const when = new Intl.DateTimeFormat("es-VE", { dateStyle: "medium", timeStyle: "short" });
 
@@ -21,24 +23,39 @@ type Entry = { id: string; at: string; kind: string; title: string; detail?: str
 
 /** Línea de tiempo de una factura: cambios, pagos reportados/revisados y recordatorios enviados. */
 export async function InvoiceHistory({ invoiceId }: { invoiceId: string }) {
-  const supabase = await createClient();
-  const [{ data: events }, { data: messages }] = await Promise.all([
-    supabase
-      .from("invoice_events")
-      .select("id, kind, actor_email, data, created_at")
-      .eq("invoice_id", invoiceId)
-      .order("created_at", { ascending: false })
+  const { user } = await requireUser();
+  const { events, messages } = await runAs(user.id)(async (tx) => ({
+    events: await tx
+      .select({
+        id: invoice_events.id,
+        kind: invoice_events.kind,
+        actor_email: invoice_events.actor_email,
+        data: invoice_events.data,
+        created_at: invoice_events.created_at,
+      })
+      .from(invoice_events)
+      .where(eq(invoice_events.invoice_id, invoiceId))
+      .orderBy(desc(invoice_events.created_at))
       .limit(100),
-    supabase
-      .from("message_logs")
-      .select("id, channel, provider, status, recipient, created_at, sent_at, error")
-      .eq("invoice_id", invoiceId)
-      .order("created_at", { ascending: false })
+    messages: await tx
+      .select({
+        id: message_logs.id,
+        channel: message_logs.channel,
+        provider: message_logs.provider,
+        status: message_logs.status,
+        recipient: message_logs.recipient,
+        created_at: message_logs.created_at,
+        sent_at: message_logs.sent_at,
+        error: message_logs.error,
+      })
+      .from(message_logs)
+      .where(eq(message_logs.invoice_id, invoiceId))
+      .orderBy(desc(message_logs.created_at))
       .limit(50),
-  ]);
+  }));
 
   const entries: Entry[] = [
-    ...(events ?? []).map((e) => {
+    ...events.map((e) => {
       const d = describeInvoiceEvent(
         e.kind as InvoiceEventKind,
         (e.data ?? {}) as Record<string, unknown>,
@@ -46,7 +63,7 @@ export async function InvoiceHistory({ invoiceId }: { invoiceId: string }) {
       );
       return { id: e.id, at: e.created_at, kind: e.kind, ...d };
     }),
-    ...(messages ?? []).map((m) => {
+    ...messages.map((m) => {
       const channel = (m.channel as MessageChannel) === "email" ? "correo" : "WhatsApp";
       const title =
         m.status === "failed"

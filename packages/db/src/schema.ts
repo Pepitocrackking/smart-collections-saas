@@ -1,3 +1,4 @@
+import { sql } from "drizzle-orm";
 import {
   boolean,
   date,
@@ -19,6 +20,8 @@ import {
  */
 const num = (name: string) => numeric(name, { mode: "number" });
 const ts = (name: string) => timestamp(name, { withTimezone: true, mode: "string" });
+// Better Auth maneja fechas como Date (compara expiresAt con new Date()), por eso sus tablas usan mode date
+const tsDate = (name: string) => timestamp(name, { withTimezone: true, mode: "date" });
 const day = (name: string) => date(name, { mode: "string" });
 
 // ============ auth (Better Auth) ============
@@ -30,8 +33,8 @@ export const users = authSchema.table("users", {
   email: text("email").notNull().unique(),
   email_verified: boolean("email_verified").notNull().default(false),
   image: text("image"),
-  created_at: ts("created_at").notNull().defaultNow(),
-  updated_at: ts("updated_at").notNull().defaultNow(),
+  created_at: tsDate("created_at").notNull().defaultNow(),
+  updated_at: tsDate("updated_at").notNull().defaultNow(),
 });
 
 export const sessions = authSchema.table("sessions", {
@@ -40,11 +43,11 @@ export const sessions = authSchema.table("sessions", {
     .notNull()
     .references(() => users.id, { onDelete: "cascade" }),
   token: text("token").notNull().unique(),
-  expires_at: ts("expires_at").notNull(),
+  expires_at: tsDate("expires_at").notNull(),
   ip_address: text("ip_address"),
   user_agent: text("user_agent"),
-  created_at: ts("created_at").notNull().defaultNow(),
-  updated_at: ts("updated_at").notNull().defaultNow(),
+  created_at: tsDate("created_at").notNull().defaultNow(),
+  updated_at: tsDate("updated_at").notNull().defaultNow(),
 });
 
 export const accounts = authSchema.table("accounts", {
@@ -58,20 +61,20 @@ export const accounts = authSchema.table("accounts", {
   access_token: text("access_token"),
   refresh_token: text("refresh_token"),
   id_token: text("id_token"),
-  access_token_expires_at: ts("access_token_expires_at"),
-  refresh_token_expires_at: ts("refresh_token_expires_at"),
+  access_token_expires_at: tsDate("access_token_expires_at"),
+  refresh_token_expires_at: tsDate("refresh_token_expires_at"),
   scope: text("scope"),
-  created_at: ts("created_at").notNull().defaultNow(),
-  updated_at: ts("updated_at").notNull().defaultNow(),
+  created_at: tsDate("created_at").notNull().defaultNow(),
+  updated_at: tsDate("updated_at").notNull().defaultNow(),
 });
 
 export const verifications = authSchema.table("verifications", {
   id: uuid("id").primaryKey().defaultRandom(),
   identifier: text("identifier").notNull(),
   value: text("value").notNull(),
-  expires_at: ts("expires_at").notNull(),
-  created_at: ts("created_at").notNull().defaultNow(),
-  updated_at: ts("updated_at").notNull().defaultNow(),
+  expires_at: tsDate("expires_at").notNull(),
+  created_at: tsDate("created_at").notNull().defaultNow(),
+  updated_at: tsDate("updated_at").notNull().defaultNow(),
 });
 
 // ============ negocio (public) ============
@@ -118,7 +121,10 @@ export const invoices = pgTable("invoices", {
   exchange_rate_bs: num("exchange_rate_bs"),
   due_date: day("due_date").notNull(),
   status: text("status").notNull().default("pending"),
-  public_token: text("public_token").notNull(),
+  // lo genera la BD (64 hex, inmutable): no se envía al insertar
+  public_token: text("public_token")
+    .notNull()
+    .default(sql`replace(gen_random_uuid()::text || gen_random_uuid()::text, '-', '')`),
   reminders_sent_count: integer("reminders_sent_count").notNull().default(0),
   last_reminder_at: ts("last_reminder_at"),
   created_at: ts("created_at").notNull().defaultNow(),

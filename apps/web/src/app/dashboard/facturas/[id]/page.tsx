@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 import { effectiveInvoiceStatus, formatUsd, type InvoiceStatus } from "@smart-collections/shared";
+import { asc, debtors as debtorsTable, eq, invoices as invoicesTable } from "@smart-collections/db";
 import { ConfirmButton } from "@/components/confirm-button";
 import { CopyButton } from "@/components/copy-button";
 import { InvoiceForm } from "@/components/invoice-form";
@@ -10,16 +11,29 @@ import {
   markInvoicePaidAction,
   updateInvoiceAction,
 } from "@/lib/invoice-actions";
+import { isUuid } from "@/lib/ids";
 import { canWrite, requireOrg } from "@/lib/org";
 
 export const metadata = { title: "Factura · Smart Collections" };
 
 export default async function InvoicePage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const { supabase, role } = await requireOrg();
-  const { data: invoice } = await supabase.from("invoices").select("*").eq("id", id).maybeSingle();
+  if (!isUuid(id)) notFound();
+  const { run, role } = await requireOrg();
+  const { invoice, debtors } = await run(async (tx) => {
+    const [invoice] = await tx
+      .select()
+      .from(invoicesTable)
+      .where(eq(invoicesTable.id, id))
+      .limit(1);
+    if (!invoice) return { invoice: undefined, debtors: [] };
+    const debtors = await tx
+      .select({ id: debtorsTable.id, name: debtorsTable.name })
+      .from(debtorsTable)
+      .orderBy(asc(debtorsTable.name));
+    return { invoice, debtors };
+  });
   if (!invoice) notFound();
-  const { data: debtors } = await supabase.from("debtors").select("id, name").order("name");
 
   const writable = canWrite(role);
   const shown = effectiveInvoiceStatus(invoice.status as InvoiceStatus, invoice.due_date);
@@ -37,7 +51,7 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
         <Card>
           <InvoiceForm
             action={updateInvoiceAction.bind(null, id)}
-            debtors={debtors ?? []}
+            debtors={debtors}
             initial={{
               debtor_id: invoice.debtor_id,
               invoice_number: invoice.invoice_number,

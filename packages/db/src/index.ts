@@ -4,9 +4,11 @@ export * from "./schema";
 export {
   and,
   asc,
+  count,
   desc,
   eq,
   gt,
+  isNotNull,
   gte,
   ilike,
   inArray,

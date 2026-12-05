@@ -1,40 +1,52 @@
-// Genera apps/web/.env.local, apps/api/.env y .env (para docker compose) a partir de `supabase status`.
-// Uso: pnpm setup:env   (requiere `pnpm db:start` corriendo)
-import { execSync } from "node:child_process";
-import { writeFileSync } from "node:fs";
-import { resolve, dirname } from "node:path";
+// Genera apps/web/.env.local, apps/api/.env y .env (para docker compose) para desarrollo local.
+// Uso: pnpm setup:env [--force]
+//
+// Apunta a la base de `pnpm pg:start` (Postgres en Docker). Para Neon, edita DATABASE_URL en los tres
+// archivos con la cadena «pooled» de tu proyecto. No pisa archivos existentes salvo con --force
+// (los secretos de sesión ya emitidos dejarían de valer).
+import { randomBytes } from "node:crypto";
+import { existsSync, writeFileSync } from "node:fs";
+import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const raw = execSync("npx supabase status -o json", { cwd: root, encoding: "utf8" });
-const json = raw.slice(raw.indexOf("{"), raw.lastIndexOf("}") + 1);
-const s = JSON.parse(json);
+const force = process.argv.includes("--force");
+
+const DATABASE_URL =
+  process.env.DATABASE_URL ?? "postgresql://app:app@127.0.0.1:55432/smartcollections";
+const secret = process.env.BETTER_AUTH_SECRET ?? randomBytes(32).toString("base64");
 
 const web = [
-  `NEXT_PUBLIC_SUPABASE_URL=${s.API_URL}`,
-  `NEXT_PUBLIC_SUPABASE_ANON_KEY=${s.ANON_KEY}`,
+  `DATABASE_URL=${DATABASE_URL}`,
+  `BETTER_AUTH_SECRET=${secret}`,
+  "BETTER_AUTH_URL=http://localhost:3000",
   "NEXT_PUBLIC_API_URL=http://localhost:4000",
   "NEXT_PUBLIC_APP_URL=http://localhost:3000",
   "",
 ].join("\n");
 
 const api = [
-  `SUPABASE_URL=${s.API_URL}`,
-  `SUPABASE_SERVICE_ROLE_KEY=${s.SERVICE_ROLE_KEY}`,
+  `DATABASE_URL=${DATABASE_URL}`,
   "API_PORT=4000",
   "WEB_ORIGIN=http://localhost:3000",
   "",
 ].join("\n");
 
-// Docker Compose lee este .env de la raíz (el contenedor llega a Supabase por host.docker.internal)
-const compose = [
-  `SUPABASE_SERVICE_ROLE_KEY=${s.SERVICE_ROLE_KEY}`,
-  `NEXT_PUBLIC_SUPABASE_ANON_KEY=${s.ANON_KEY}`,
-  `NEXT_PUBLIC_SUPABASE_URL=${s.API_URL}`,
-  "",
-].join("\n");
+// Docker Compose lee este .env de la raíz. Desde un contenedor, la base local está en el host.
+const composeDb = DATABASE_URL.replace(/@(127\.0\.0\.1|localhost)/, "@host.docker.internal");
+const compose = [`DATABASE_URL=${composeDb}`, `BETTER_AUTH_SECRET=${secret}`, ""].join("\n");
 
-writeFileSync(resolve(root, "apps/web/.env.local"), web);
-writeFileSync(resolve(root, ".env"), compose);
-writeFileSync(resolve(root, "apps/api/.env"), api);
-console.log("Escritos apps/web/.env.local, apps/api/.env y .env (no se commitean).");
+for (const [file, content] of [
+  ["apps/web/.env.local", web],
+  ["apps/api/.env", api],
+  [".env", compose],
+]) {
+  const path = resolve(root, file);
+  if (existsSync(path) && !force) {
+    console.log(`= ${file} ya existe (usa --force para sobrescribirlo)`);
+    continue;
+  }
+  writeFileSync(path, content);
+  console.log(`+ ${file}`);
+}
+console.log("Listo. Estos archivos no se commitean.");

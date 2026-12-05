@@ -2,7 +2,11 @@ import { INestApplication } from "@nestjs/common";
 import { Test } from "@nestjs/testing";
 import request from "supertest";
 import { ExchangeRatesService } from "../exchange-rates/exchange-rates.service";
-import { SupabaseService } from "../supabase/supabase.service";
+import { fakeSessionResolver } from "../auth/testing";
+import { SessionResolver } from "../auth/session-resolver";
+import { DbService } from "../db/db.service";
+import { fakeDbService } from "../db/testing";
+import { RECEIPT_STORAGE } from "../storage/storage.module";
 import { PortalModule } from "./portal.module";
 import { sanitizePaymentMethods } from "./portal.service";
 
@@ -16,25 +20,15 @@ const invoiceRow = {
   amount_paid_usd: "40.00",
   due_date: "2020-01-01",
   status: "pending",
-  debtors: { name: "Abastos El Sol" },
-  organizations: {
-    name: "Distribuidora Andina",
-    payment_methods_info: {
-      zelle: { email: "pagos@andina.example", titular: "Andina", secreto: "no" },
-      otro: { x: 1 },
-    },
+  debtor_name: "Abastos El Sol",
+  org_name: "Distribuidora Andina",
+  payment_methods_info: {
+    zelle: { email: "pagos@andina.example", titular: "Andina", secreto: "no" },
+    otro: { x: 1 },
   },
 };
 
-const lookups: string[] = [];
-function fakeSupabase(found: boolean) {
-  const q = {
-    select: () => q,
-    eq: (_c: string, v: string) => (lookups.push(v), q),
-    maybeSingle: () => Promise.resolve({ data: found ? invoiceRow : null, error: null }),
-  };
-  return { admin: { from: () => q } };
-}
+let lookups: { params: unknown[] }[] = [];
 
 const rates = {
   getCurrent: jest.fn().mockResolvedValue({
@@ -46,9 +40,13 @@ const rates = {
 };
 
 async function makeApp(found = true): Promise<INestApplication> {
+  const db = fakeDbService({ rows: found ? [invoiceRow] : [] });
+  lookups = db.wheres;
   const moduleRef = await Test.createTestingModule({ imports: [PortalModule] })
     .useMocker((t) => {
-      if (t === SupabaseService) return fakeSupabase(found);
+      if (t === DbService) return db.service;
+      if (t === RECEIPT_STORAGE) return {};
+      if (t === SessionResolver) return fakeSessionResolver(null);
       return undefined;
     })
     .overrideProvider(ExchangeRatesService)
@@ -100,7 +98,7 @@ describe("Portal público", () => {
     expect(lookups).toHaveLength(0);
     const miss = await request(app.getHttpServer()).get(`/public/invoices/${TOKEN}`).expect(404);
     expect(miss.body.message).toBe("Enlace no válido.");
-    expect(lookups).toEqual([TOKEN]);
+    expect(lookups.flatMap((w) => w.params)).toEqual([TOKEN]);
     await app.close();
   });
 

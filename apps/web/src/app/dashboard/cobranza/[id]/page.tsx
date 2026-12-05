@@ -1,20 +1,21 @@
 import { notFound } from "next/navigation";
+import { dunning_rules, eq } from "@smart-collections/db";
 import { ConfirmButton } from "@/components/confirm-button";
 import { RuleForm } from "@/components/rule-form";
 import { Card, PageHeader } from "@/components/ui/misc";
 import { deleteRuleAction, updateRuleAction } from "@/lib/dunning-actions";
+import { isUuid } from "@/lib/ids";
 import { canWrite, requireOrg } from "@/lib/org";
 
 export const metadata = { title: "Regla de cobranza · Smart Collections" };
 
 export default async function RulePage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const { supabase, role } = await requireOrg();
-  const { data: rule } = await supabase
-    .from("dunning_rules")
-    .select("*")
-    .eq("id", id)
-    .maybeSingle();
+  if (!isUuid(id)) notFound();
+  const { run, role } = await requireOrg();
+  const [rule] = await run((tx) =>
+    tx.select().from(dunning_rules).where(eq(dunning_rules.id, id)).limit(1),
+  );
   if (!rule) notFound();
   const writable = canWrite(role);
 

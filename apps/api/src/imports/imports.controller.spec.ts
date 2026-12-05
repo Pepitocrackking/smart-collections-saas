@@ -1,49 +1,34 @@
 import { INestApplication } from "@nestjs/common";
 import { Test } from "@nestjs/testing";
 import request from "supertest";
-import { SupabaseService } from "../supabase/supabase.service";
+import { fakeSessionResolver } from "../auth/testing";
+import { SessionResolver } from "../auth/session-resolver";
+import { PgDialect } from "drizzle-orm/pg-core";
+import { DbService } from "../db/db.service";
 import { ImportsModule } from "./imports.module";
 
-const rpcMock = jest.fn();
+const executeMock = jest.fn();
 
-function fakeSupabase(role: "owner" | "admin" | "viewer" | null, existing: string[] = []) {
-  const query = {
-    select: () => query,
-    eq: () => query,
-    order: () => query,
-    limit: () => query,
-    in: (_col: string, values: string[]) =>
-      Promise.resolve({
-        data: values
-          .filter((v) => existing.includes(v))
-          .map((invoice_number) => ({ invoice_number })),
-        error: null,
-      }),
-    maybeSingle: () =>
-      Promise.resolve({ data: role ? { org_id: "org-1", role } : null, error: null }),
-  };
-  return {
-    admin: {
-      auth: {
-        getUser: (token: string) =>
-          Promise.resolve(
-            token === "valido"
-              ? { data: { user: { id: "user-1" } }, error: null }
-              : { data: { user: null }, error: { message: "bad jwt" } },
-          ),
-      },
-      from: () => query,
-      rpc: rpcMock,
-    },
-  };
+/** Doble de DbService: `select` devuelve las facturas «existentes» y `execute` es la llamada a import_invoices. */
+function fakeDb(existing: string[] = []) {
+  const found = existing.map((invoice_number) => ({ invoice_number }));
+  const chain = { from: () => chain, where: () => Promise.resolve(found) };
+  return { db: { admin: { select: () => chain, execute: executeMock } } };
 }
+
+/** SQL + parámetros de lo que se mandó a `execute`. */
+const sentQuery = (call = 0) => new PgDialect().sqlToQuery(executeMock.mock.calls[call][0]);
 
 async function makeApp(
   role: "owner" | "admin" | "viewer" | null,
   existing: string[] = [],
 ): Promise<INestApplication> {
   const moduleRef = await Test.createTestingModule({ imports: [ImportsModule] })
-    .useMocker((token) => (token === SupabaseService ? fakeSupabase(role, existing) : undefined))
+    .useMocker((token) => {
+      if (token === DbService) return fakeDb(existing);
+      if (token === SessionResolver) return fakeSessionResolver(role, "user-1");
+      return undefined;
+    })
     .compile();
   const app = moduleRef.createNestApplication();
   await app.init();
@@ -188,7 +173,7 @@ describe("POST /imports/validate", () => {
 
 describe("POST /imports/run", () => {
   let app: INestApplication;
-  beforeEach(() => rpcMock.mockReset());
+  beforeEach(() => executeMock.mockReset());
   afterEach(async () => app.close());
 
   const csv = Buffer.from(
@@ -220,27 +205,35 @@ describe("POST /imports/run", () => {
   };
 
   it("importa solo las filas válidas, con la org del guard, y resume lo omitido", async () => {
-    rpcMock.mockResolvedValue({
-      data: { invoices_created: 1, invoices_skipped: 0, debtors_created: 1, debtors_reused: 0 },
-      error: null,
+    executeMock.mockResolvedValue({
+      rows: [
+        {
+          result: {
+            invoices_created: 1,
+            invoices_skipped: 0,
+            debtors_created: 1,
+            debtors_reused: 0,
+          },
+        },
+      ],
     });
     app = await makeApp("owner", ["F-3"]);
     // un cliente malicioso intenta fijar la organización: se ignora
     const res = await send(app, { org_id: "otra-org" }).expect(201);
 
-    expect(rpcMock).toHaveBeenCalledTimes(1);
-    expect(rpcMock).toHaveBeenCalledWith("import_invoices", {
-      p_org: "org-1",
-      p_rows: [
-        {
-          debtor_name: "Acme",
-          whatsapp_phone: "+584125550101",
-          invoice_number: "F-1",
-          amount_usd: 100,
-          due_date: "2026-12-31",
-        },
-      ],
-    });
+    expect(executeMock).toHaveBeenCalledTimes(1);
+    const q = sentQuery();
+    expect(q.sql).toContain("public.import_invoices");
+    expect(q.params[0]).toBe("org-1");
+    expect(JSON.parse(q.params[1] as string)).toEqual([
+      {
+        debtor_name: "Acme",
+        whatsapp_phone: "+584125550101",
+        invoice_number: "F-1",
+        amount_usd: 100,
+        due_date: "2026-12-31",
+      },
+    ]);
     expect(res.body.created).toEqual({ invoices: 1, debtorsCreated: 1, debtorsReused: 0 });
     expect(res.body.skipped).toEqual({ errors: 1, duplicatesInFile: 1, alreadyExist: 1 });
   });
@@ -248,12 +241,12 @@ describe("POST /imports/run", () => {
   it("no llama a la BD si no hay filas válidas", async () => {
     app = await makeApp("admin", ["F-1", "F-3"]);
     const res = await send(app).expect(201);
-    expect(rpcMock).not.toHaveBeenCalled();
+    expect(executeMock).not.toHaveBeenCalled();
     expect(res.body.created.invoices).toBe(0);
   });
 
   it("500 sin guardar nada si falla la transacción", async () => {
-    rpcMock.mockResolvedValue({ data: null, error: { message: "boom" } });
+    executeMock.mockRejectedValue(new Error("boom"));
     app = await makeApp("owner");
     const res = await send(app).expect(500);
     expect(res.body.message).toContain("no se guardó nada");
@@ -262,6 +255,6 @@ describe("POST /imports/run", () => {
   it("403 para viewer y sin llamar a la BD", async () => {
     app = await makeApp("viewer");
     await send(app).expect(403);
-    expect(rpcMock).not.toHaveBeenCalled();
+    expect(executeMock).not.toHaveBeenCalled();
   });
 });

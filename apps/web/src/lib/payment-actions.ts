@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
+import { pgError, sql } from "@smart-collections/db";
 import { formToObject, type FormState } from "@/lib/forms";
 import { canWrite, requireOrg } from "@/lib/org";
 
@@ -42,7 +43,7 @@ export async function reviewPaymentAction(
   if (!parsed.success) return { message: "Datos de revisión no válidos." };
   const { reportId, decision, note, amount } = parsed.data;
 
-  const { supabase, role } = await requireOrg();
+  const { run, role } = await requireOrg();
   if (!canWrite(role)) return { message: ERRORS.forbidden };
 
   const approve = decision === "approve";
@@ -52,14 +53,16 @@ export async function reviewPaymentAction(
     if (!Number.isFinite(amountUsd) || amountUsd <= 0) return { message: ERRORS.invalid_amount };
   }
 
-  const { error } = await supabase.rpc("review_payment_report", {
-    p_report_id: reportId,
-    p_approve: approve,
-    p_note: note,
-    p_amount_usd: amountUsd ?? undefined,
-  });
-  if (error) {
-    const key = Object.keys(ERRORS).find((k) => error.message.includes(k));
+  try {
+    await run((tx) =>
+      tx.execute(
+        sql`select public.review_payment_report(
+          ${reportId}::uuid, ${approve}::boolean, ${note ?? null}::text, ${amountUsd}::numeric)`,
+      ),
+    );
+  } catch (e) {
+    const message = pgError(e)?.message ?? "";
+    const key = Object.keys(ERRORS).find((k) => message.includes(k));
     return { message: key ? ERRORS[key] : "No se pudo registrar la revisión. Intenta de nuevo." };
   }
 

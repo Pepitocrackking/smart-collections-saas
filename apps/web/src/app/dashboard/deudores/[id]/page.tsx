@@ -1,25 +1,42 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import {
+  debtors as debtorsTable,
+  desc,
+  eq,
+  invoices as invoicesTable,
+} from "@smart-collections/db";
 import { effectiveInvoiceStatus, formatUsd, type InvoiceStatus } from "@smart-collections/shared";
 import { ConfirmButton } from "@/components/confirm-button";
 import { DebtorForm } from "@/components/debtor-form";
 import { Card, PageHeader, StatusBadge, linkButtonSecondary } from "@/components/ui/misc";
 import { deleteDebtorAction, updateDebtorAction } from "@/lib/debtor-actions";
+import { isUuid } from "@/lib/ids";
 import { canWrite, requireOrg } from "@/lib/org";
 
 export const metadata = { title: "Deudor · Smart Collections" };
 
 export default async function DebtorPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const { supabase, role } = await requireOrg();
-  const { data: debtor } = await supabase.from("debtors").select("*").eq("id", id).maybeSingle();
+  if (!isUuid(id)) notFound();
+  const { run, role } = await requireOrg();
+  const { debtor, invoices } = await run(async (tx) => {
+    const [debtor] = await tx.select().from(debtorsTable).where(eq(debtorsTable.id, id)).limit(1);
+    if (!debtor) return { debtor: undefined, invoices: [] };
+    const invoices = await tx
+      .select({
+        id: invoicesTable.id,
+        invoice_number: invoicesTable.invoice_number,
+        amount_usd: invoicesTable.amount_usd,
+        due_date: invoicesTable.due_date,
+        status: invoicesTable.status,
+      })
+      .from(invoicesTable)
+      .where(eq(invoicesTable.debtor_id, id))
+      .orderBy(desc(invoicesTable.due_date));
+    return { debtor, invoices };
+  });
   if (!debtor) notFound();
-
-  const { data: invoices } = await supabase
-    .from("invoices")
-    .select("id, invoice_number, amount_usd, due_date, status")
-    .eq("debtor_id", id)
-    .order("due_date", { ascending: false });
   const writable = canWrite(role);
 
   return (
@@ -46,7 +63,7 @@ export default async function DebtorPage({ params }: { params: Promise<{ id: str
         <div className="flex flex-col gap-6">
           <Card>
             <h2 className="mb-3 font-semibold">Facturas</h2>
-            {!invoices?.length ? (
+            {!invoices.length ? (
               <p className="text-sm text-slate-600">Este deudor no tiene facturas.</p>
             ) : (
               <ul className="divide-y divide-slate-100">

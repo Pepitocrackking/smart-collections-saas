@@ -7,6 +7,13 @@ import {
   type PaymentMethod,
   type PaymentReportStatus,
 } from "@smart-collections/shared";
+import {
+  debtors as debtorsTable,
+  desc,
+  eq,
+  invoices as invoicesTable,
+  payment_reports,
+} from "@smart-collections/db";
 import { EmptyState, PageHeader } from "@/components/ui/misc";
 import { ReviewControls } from "@/components/review-controls";
 import { canWrite, requireOrg } from "@/lib/org";
@@ -42,17 +49,49 @@ export default async function PaymentsPage({
       ? "todos"
       : "pending_approval";
 
-  const { supabase, role } = await requireOrg();
+  const { run, role } = await requireOrg();
   const canReview = canWrite(role);
-  let query = supabase
-    .from("payment_reports")
-    .select(
-      "id, method, reference_number, amount_reported, currency, amount_original, rate_bs, receipt_image_path, status, review_note, reviewed_at, created_at, invoices(id, invoice_number, amount_usd, amount_paid_usd, debtors(name))",
-    )
-    .order("created_at", { ascending: false })
-    .limit(200);
-  if (filter !== "todos") query = query.eq("status", filter);
-  const { data: reports } = await query;
+  const rows = await run((tx) =>
+    tx
+      .select({
+        id: payment_reports.id,
+        method: payment_reports.method,
+        reference_number: payment_reports.reference_number,
+        amount_reported: payment_reports.amount_reported,
+        currency: payment_reports.currency,
+        amount_original: payment_reports.amount_original,
+        rate_bs: payment_reports.rate_bs,
+        receipt_image_path: payment_reports.receipt_image_path,
+        status: payment_reports.status,
+        review_note: payment_reports.review_note,
+        reviewed_at: payment_reports.reviewed_at,
+        created_at: payment_reports.created_at,
+        inv_id: invoicesTable.id,
+        inv_number: invoicesTable.invoice_number,
+        inv_amount: invoicesTable.amount_usd,
+        inv_paid: invoicesTable.amount_paid_usd,
+        debtor_name: debtorsTable.name,
+      })
+      .from(payment_reports)
+      .leftJoin(invoicesTable, eq(invoicesTable.id, payment_reports.invoice_id))
+      .leftJoin(debtorsTable, eq(debtorsTable.id, invoicesTable.debtor_id))
+      .where(filter === "todos" ? undefined : eq(payment_reports.status, filter))
+      .orderBy(desc(payment_reports.created_at))
+      .limit(200),
+  );
+  const reports = rows.map(({ inv_id, inv_number, inv_amount, inv_paid, debtor_name, ...r }) => ({
+    ...r,
+    invoices:
+      inv_id === null
+        ? null
+        : {
+            id: inv_id,
+            invoice_number: inv_number as string,
+            amount_usd: inv_amount as number,
+            amount_paid_usd: inv_paid as number,
+            debtors: { name: debtor_name },
+          },
+  }));
 
   return (
     <>
@@ -80,7 +119,7 @@ export default async function PaymentsPage({
         })}
       </div>
 
-      {!reports?.length ? (
+      {!reports.length ? (
         <EmptyState
           title={filter === "pending_approval" ? "No hay pagos por revisar" : "Sin resultados"}
           description="Cuando un cliente reporte un pago desde su enlace, aparecerá aquí al instante."

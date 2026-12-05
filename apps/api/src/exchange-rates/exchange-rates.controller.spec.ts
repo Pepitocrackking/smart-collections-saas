@@ -1,32 +1,10 @@
 import { INestApplication } from "@nestjs/common";
 import { Test } from "@nestjs/testing";
 import request from "supertest";
-import { SupabaseService } from "../supabase/supabase.service";
+import { fakeSessionResolver } from "../auth/testing";
+import { SessionResolver } from "../auth/session-resolver";
 import { ExchangeRatesModule } from "./exchange-rates.module";
 import { ExchangeRatesService } from "./exchange-rates.service";
-
-function fakeSupabase(role: "owner" | "admin" | "viewer") {
-  const query = {
-    select: () => query,
-    eq: () => query,
-    order: () => query,
-    limit: () => query,
-    maybeSingle: () => Promise.resolve({ data: { org_id: "org-1", role }, error: null }),
-  };
-  return {
-    admin: {
-      auth: {
-        getUser: (t: string) =>
-          Promise.resolve(
-            t === "valido"
-              ? { data: { user: { id: "u1" } }, error: null }
-              : { data: { user: null }, error: { message: "bad" } },
-          ),
-      },
-      from: () => query,
-    },
-  };
-}
 
 const rate = { rateBs: 40, rateDate: "2026-12-05", source: "bcv", stale: false };
 const service = {
@@ -38,7 +16,7 @@ const service = {
 async function makeApp(role: "owner" | "admin" | "viewer"): Promise<INestApplication> {
   const moduleRef = await Test.createTestingModule({ imports: [ExchangeRatesModule] })
     .useMocker((token) => {
-      if (token === SupabaseService) return fakeSupabase(role);
+      if (token === SessionResolver) return fakeSessionResolver(role);
       if (token === ExchangeRatesService) return service;
       return undefined;
     })

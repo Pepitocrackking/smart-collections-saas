@@ -4,13 +4,15 @@
 
 **Repo:** https://github.com/Pepitocrackking/smart-collections-saas · **Rama:** main
 **Fase actual:** 11 — Migración de Supabase a Neon
-**Tarea actual:** 11.3 — Auth con Better Auth · estado: PENDIENTE
+**Tarea actual:** 11.7 — Tests y CI sin Supabase · estado: PENDIENTE
 
 ## Siguiente paso (concreto)
 
-Tarea 11.3: Better Auth en la web. `pnpm --filter @smart-collections/web add better-auth`; `apps/web/src/lib/auth.ts` con `betterAuth({ database: drizzleAdapter(db.admin, { provider: "pg", schema: { user: users, session: sessions, account: accounts, verification: verifications } }), emailAndPassword: { enabled: true, autoSignIn: true }, advanced: { database: { generateId: () => crypto.randomUUID() } }, session/cookies, plugins: [nextCookies()] })` (las propiedades del esquema Drizzle son snake_case: mapéalas con `user: { fields: {...} }` o ajusta el esquema a camelCase si Better Auth lo exige; comprueba que `verifyPassword` de `better-auth/crypto` acepta el hash embebido en `db/seed.sql` y, si no, regenéralo con `hashPassword` y actualiza seed + demo); ruta `app/api/auth/[...all]/route.ts`; `lib/auth-actions.ts` (login/registro/logout) y `src/proxy.ts` pasan de Supabase Auth a Better Auth (`auth.api.getSession({ headers })`); `lib/org.ts#requireUser` devuelve `{ user }` desde la sesión. `AuthGuard` del API: valida el Bearer contra `auth.sessions` (token en claro que la web reenvía desde `session.session.token`) en vez de `supabase.auth.getUser`. Pruebas: unitario del guard + e2e `auth.spec.ts`. La web todavía usa supabase-js para DATOS hasta 11.4: durante 11.3 conviven (Better Auth para identidad; cuidado: RLS vía supabase-js necesita un JWT de Supabase, así que 11.3 y 11.4 se hacen seguidas en la misma rama de trabajo y solo se vuelve a commitear con e2e verde — si hace falta, commitea 11.3 con la web en modo transición documentado en este archivo).
+Tarea 11.7: (1) `.github/workflows`: el job de tests/e2e usa un servicio `postgres:17` (o `db/docker` con pgTAP) en lugar de la Supabase CLI: `node scripts/db.mjs reset`, pgTAP, jest de shared/db/storage/api, build y Playwright con `DATABASE_URL`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_TRUSTED_ORIGINS=http://localhost:3100`. (2) `Dockerfile` y `docker-compose.yml`: quitar `SUPABASE_*`, pasar `DATABASE_URL`, `BETTER_AUTH_SECRET`, `STORAGE_*` (volumen para `.storage` compartido entre web y api); copiar `packages/db` y `packages/storage`. (3) Comprobar que `pnpm docker:up` levanta y el login funciona dentro de contenedores. Luego 11.8: borrar `supabase/` y los scripts `db:*` de Supabase, README/DEPLOY/SECURITY/.env.example con Neon, verificación con Neon real si el usuario pone `DATABASE_URL`, tag `fase-11`, release `v2.0.0`.
 
 ## Último avance
+
+2026-12-05 — **Tareas 11.3–11.6** (juntas, un solo commit): Better Auth en la web (tablas `auth.*`, hash del seed compatible, proxy optimista + validación en cada página), `AuthGuard` del API por `auth.sessions` (`SessionResolver`), web y API migrados de supabase-js a Drizzle (`run`/`withUser` con RLS en la web, `DbService` en el API; fuera `@supabase/*` y `lib/supabase`), comprobantes en `@smart-collections/storage` (disco local o S3/R2 con URL firmada) y Realtime → polling (`/api/payments/poll` cada 4 s). Verificado: 163 tests api (incl. integración contra Postgres), 73 shared, 10 db, 8 storage, 140 asserts pgTAP, **41 e2e Playwright** contra Postgres local sin Supabase, lint, prettier, typecheck, build.
 
 2026-12-05 — **Tarea 11.2**: `packages/db` (`@smart-collections/db`): esquema Drizzle a mano (numeric→number, fechas→string ISO, snake_case = columnas, así el código que recibía JSON de PostgREST no cambia), `createDb({url})` con `admin` (propietario, salta RLS) y `withUser(userId, fn)` (transacción con `set local role authenticated` + claims; valida uuid; revierte si falla) y `pgError(e)` que desenvuelve el error de `pg` que Drizzle esconde en `cause` (SQLSTATE y mensajes de las funciones SQL). 10 tests Jest contra el Postgres local (aislamiento, rol que no se filtra entre conexiones del pool, rollback, privilegio por columna, tipos, `dashboard_summary` por usuario).
 
@@ -46,16 +48,17 @@ Tarea 11.3: Better Auth en la web. `pnpm --filter @smart-collections/web add bet
 | 7   | Motor de cobranza y mensajería               | COMPLETA |
 | 8   | Dashboard financiero                         | COMPLETA |
 | 9   | Simulador y demo                             | COMPLETA |
-| 10  | Pulido y entrega                             | EN CURSO |
+| 10  | Pulido y entrega                             | COMPLETA |
+| 11  | Migración de Supabase a Neon                 | EN CURSO |
 
 ## Tareas de la fase actual
 
 - [x] 11.1 Postgres local (Docker) + migraciones propias + shim `auth`; pgTAP en verde
 - [x] 11.2 Capa de datos `packages/db` (Drizzle, `withUser`, `admin`)
-- [ ] 11.3 Auth con Better Auth + `AuthGuard` por sesión
-- [ ] 11.4 Web: de supabase-js a Drizzle
-- [ ] 11.5 API: de supabase-js a la capa de datos
-- [ ] 11.6 Comprobantes en S3/R2 (+ disco local) y Realtime por polling
+- [x] 11.3 Auth con Better Auth + `AuthGuard` por sesión
+- [x] 11.4 Web: de supabase-js a Drizzle
+- [x] 11.5 API: de supabase-js a la capa de datos
+- [x] 11.6 Comprobantes en S3/R2 (+ disco local) y Realtime por polling
 - [ ] 11.7 Tests unitarios, e2e y CI sin Supabase
 - [ ] 11.8 Neon: docs, verificación con Neon real, tag `fase-11`, release `v2.0.0`
 
@@ -75,11 +78,11 @@ pnpm pg:start      # (Fase 11) Postgres 17 + pgTAP en Docker, puerto 55432
 pnpm pg:reset      # recrea la base: migraciones + seed
 pnpm pg:test       # pgTAP (140 aserciones)
 pnpm pg:demo       # datos demo sobre Postgres plano
+pnpm setup:env     # genera apps/web/.env.local, apps/api/.env y .env apuntando al Postgres local (--force para sobrescribir)
 pnpm db:start      # Supabase local (se retira en 11.8) (API :55321, DB :55322, Studio :55323)
 pnpm db:reset      # aplica migraciones + seed
 pnpm db:demo       # (opcional) carga datos demo realistas: presentacion@smartcollections.test / Demo1234!
 pnpm db:test       # tests pgTAP (RLS, importación, pagos, historial)
-pnpm setup:env     # genera apps/web/.env.local, apps/api/.env y .env (docker compose) desde Supabase local
 pnpm db:types      # regenera apps/web/src/lib/database.types.ts
 pnpm --filter @smart-collections/shared build && pnpm --filter @smart-collections/api build && pnpm --filter @smart-collections/web build && pnpm db:reset && pnpm --filter @smart-collections/web e2e   # e2e (necesita BD recién sembrada) (web :3100 + api :4000; requiere db:start + seed)
 pnpm docker:up     # web + api en Docker

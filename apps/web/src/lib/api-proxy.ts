@@ -1,19 +1,17 @@
 import { NextResponse } from "next/server";
-import { createClient } from "@/lib/supabase/server";
+import { getSession } from "@/lib/session";
 
 const API_URL =
   process.env.API_INTERNAL_URL ?? process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000";
 
 /**
- * Reenvía un multipart al API de NestJS con el JWT de la sesión (las cookies de Supabase no
- * llegan al API, que está en otro origen). El API valida el token y deriva la organización.
+ * Reenvía un multipart al API de NestJS con el token de la sesión (las cookies no llegan al API,
+ * que está en otro origen). El API lo valida contra `auth.sessions` y deriva la organización.
  */
 export async function forwardToApi(request: Request, path: string) {
-  const supabase = await createClient();
-  const { data: userData } = await supabase.auth.getUser();
-  const { data: sessionData } = await supabase.auth.getSession();
-  const token = sessionData.session?.access_token;
-  if (!userData.user || !token) {
+  const session = await getSession();
+  const token = session?.token;
+  if (!session || !token) {
     return NextResponse.json(
       { message: "Tu sesión expiró. Vuelve a iniciar sesión." },
       { status: 401 },
@@ -47,11 +45,9 @@ export async function forwardToApi(request: Request, path: string) {
 
 /** Igual que `forwardToApi` pero para llamadas sin archivo: sin cuerpo («ejecutar ahora») o con JSON. */
 export async function forwardActionToApi(path: string, json?: unknown) {
-  const supabase = await createClient();
-  const { data: userData } = await supabase.auth.getUser();
-  const { data: sessionData } = await supabase.auth.getSession();
-  const token = sessionData.session?.access_token;
-  if (!userData.user || !token) {
+  const session = await getSession();
+  const token = session?.token;
+  if (!session || !token) {
     return NextResponse.json(
       { message: "Tu sesión expiró. Vuelve a iniciar sesión." },
       { status: 401 },

@@ -1,3 +1,4 @@
+import { sql } from "@smart-collections/db";
 import { CopyButton } from "@/components/copy-button";
 import { ConfirmButton } from "@/components/confirm-button";
 import { OrgForm } from "@/components/org-form";
@@ -8,11 +9,16 @@ import { canWrite, requireOrg } from "@/lib/org";
 export const metadata = { title: "Configuración · Smart Collections" };
 
 export default async function SettingsPage() {
-  const { supabase, org, role } = await requireOrg();
+  const { run, org, role } = await requireOrg();
   // el secreto solo lo entrega la función a owner/admin
   const secret =
     canWrite(role) && org.webhook_url
-      ? ((await supabase.rpc("get_webhook_secret", { p_org: org.id })).data as string | null)
+      ? await run(async (tx) => {
+          const r = await tx.execute(
+            sql`select public.get_webhook_secret(${org.id}::uuid) as secret`,
+          );
+          return (r.rows[0]?.secret as string | null | undefined) ?? null;
+        })
       : null;
   return (
     <>

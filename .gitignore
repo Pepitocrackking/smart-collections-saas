@@ -25,3 +25,6 @@ synced/
 test-results/
 playwright-report/
 *.tsbuildinfo
+
+# comprobantes en disco local (desarrollo)
+.storage/

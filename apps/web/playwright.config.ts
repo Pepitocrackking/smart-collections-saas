@@ -10,10 +10,15 @@ export default defineConfig({
   reporter: [["list"]],
   use: { baseURL: `http://localhost:${PORT}`, trace: "retain-on-failure" },
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
-  // Requiere `pnpm build` (shared, api y web) y Supabase local con el seed aplicado
+  // Requiere `pnpm build` (shared, db, storage, api y web) y Postgres local con el seed aplicado (`pnpm pg:reset`)
   webServer: [
     {
       command: `pnpm exec next start -p ${PORT}`,
+      // la app corre en :3100 (no en el :3000 por defecto): Better Auth debe confiar en ese origen
+      env: {
+        BETTER_AUTH_URL: `http://localhost:${PORT}`,
+        BETTER_AUTH_TRUSTED_ORIGINS: `http://localhost:${PORT}`,
+      },
       url: `http://localhost:${PORT}/login`,
       reuseExistingServer: true,
       timeout: 60_000,

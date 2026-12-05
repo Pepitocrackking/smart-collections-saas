@@ -17,6 +17,7 @@ import {
 } from "@/components/dashboard-charts";
 import { DashboardFilters } from "@/components/dashboard-filters";
 import { Card, EmptyState, PageHeader } from "@/components/ui/misc";
+import { loadDashboard } from "@/lib/dashboard-data";
 import { requireOrg } from "@/lib/org";
 
 export const metadata = { title: "Resumen · Smart Collections" };
@@ -24,32 +25,23 @@ export const metadata = { title: "Resumen · Smart Collections" };
 type SearchParams = Promise<{ rango?: string; desde?: string; hasta?: string }>;
 
 export default async function DashboardPage({ searchParams }: { searchParams: SearchParams }) {
-  const { supabase, org } = await requireOrg();
+  const { run, org } = await requireOrg();
   const today = caracasTodayISO();
   const range = resolveDashboardRange(await searchParams, today);
-  const args = { p_org: org.id, p_from: range.from ?? undefined, p_to: range.to ?? undefined };
 
-  const [summaryRes, agingRes, recoveryRes, projectionRes, debtors] = await Promise.all([
-    supabase.rpc("dashboard_summary", args),
-    supabase.rpc("dashboard_aging", args),
-    supabase.rpc("dashboard_recovery", args),
-    supabase.rpc("dashboard_projection", { p_org: org.id, p_weeks: 8 }),
-    supabase.from("debtors").select("id", { count: "exact", head: true }),
-  ]);
-  const failed = [summaryRes, agingRes, recoveryRes, projectionRes].find((r) => r.error);
-  if (failed?.error) throw new Error(`No se pudo cargar el resumen: ${failed.error.message}`);
-
-  const s = summaryRes.data?.[0];
+  const data = await run((tx) => loadDashboard(tx, org.id, range));
+  const s = data.summary;
+  const debtorCount = data.debtorCount;
   const num = (v: unknown) => Number(v ?? 0);
 
-  const aging: BarPoint[] = (agingRes.data ?? []).map((r) => ({
+  const aging: BarPoint[] = data.aging.map((r) => ({
     key: r.bucket,
     label: AGING_LABELS[r.bucket as AgingBucket] ?? r.bucket,
     amount: num(r.amount_usd),
     count: num(r.invoice_count),
   }));
 
-  const projectionRows = projectionRes.data ?? [];
+  const projectionRows = data.projection;
   const alreadyOverdue = projectionRows.find((r) => r.week_index === 0);
   const projection: BarPoint[] = projectionRows
     .filter((r) => r.week_index > 0 && r.week_start)
@@ -60,7 +52,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Se
       count: num(r.invoice_count),
     }));
 
-  const recovery: RecoveryPoint[] = (recoveryRes.data ?? []).map((r) => ({
+  const recovery: RecoveryPoint[] = data.recovery.map((r) => ({
     key: r.month,
     label: monthLabel(r.month),
     rate: r.rate_pct === null ? null : num(r.rate_pct),
@@ -104,13 +96,13 @@ export default async function DashboardPage({ searchParams }: { searchParams: Se
       value: String(num(s?.in_review_count)),
       sub: "pagos por conciliar",
     },
-    { id: "deudores", label: "Deudores", value: String(debtors.count ?? 0), sub: "registrados" },
+    { id: "deudores", label: "Deudores", value: String(debtorCount), sub: "registrados" },
   ];
 
   return (
     <>
       <PageHeader title={`Hola, ${org.name}`} description="Así va tu cobranza hoy." />
-      {!hasInvoices && (debtors.count ?? 0) === 0 ? (
+      {!hasInvoices && debtorCount === 0 ? (
         <EmptyState
           title="Aún no tienes facturas"
           description="Registra a tus deudores y sus facturas pendientes para empezar a cobrar."

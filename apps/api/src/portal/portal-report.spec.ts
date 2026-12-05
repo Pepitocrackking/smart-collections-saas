@@ -2,7 +2,11 @@ import { INestApplication } from "@nestjs/common";
 import { Test } from "@nestjs/testing";
 import request from "supertest";
 import { ExchangeRatesService } from "../exchange-rates/exchange-rates.service";
-import { SupabaseService } from "../supabase/supabase.service";
+import { fakeSessionResolver } from "../auth/testing";
+import { SessionResolver } from "../auth/session-resolver";
+import { DbService } from "../db/db.service";
+import { fakeDbService, renderQuery } from "../db/testing";
+import { RECEIPT_STORAGE } from "../storage/storage.module";
 import { PortalModule } from "./portal.module";
 import { parseAmount } from "./portal.service";
 import { detectReceipt } from "./receipt-file";
@@ -21,28 +25,15 @@ const invoiceRow = {
   amount_paid_usd: 0,
   due_date: "2030-01-01",
   status: "pending",
-  debtors: { name: "X" },
-  organizations: { name: "Org", payment_methods_info: {} },
+  debtor_name: "X",
+  org_name: "Org",
+  payment_methods_info: {},
 };
 
 const upload = jest.fn();
 const remove = jest.fn();
-const rpc = jest.fn();
-
-function fakeSupabase() {
-  const q = {
-    select: () => q,
-    eq: () => q,
-    maybeSingle: () => Promise.resolve({ data: invoiceRow, error: null }),
-  };
-  return {
-    admin: {
-      from: () => q,
-      rpc,
-      storage: { from: () => ({ upload, remove }) },
-    },
-  };
-}
+const execute = jest.fn();
+const storage = { put: upload, remove };
 
 const rates = {
   getCurrent: jest
@@ -52,7 +43,12 @@ const rates = {
 
 async function makeApp(): Promise<INestApplication> {
   const moduleRef = await Test.createTestingModule({ imports: [PortalModule] })
-    .useMocker((t) => (t === SupabaseService ? fakeSupabase() : undefined))
+    .useMocker((t) => {
+      if (t === DbService) return fakeDbService({ rows: [invoiceRow], execute }).service;
+      if (t === RECEIPT_STORAGE) return storage;
+      if (t === SessionResolver) return fakeSessionResolver(null);
+      return undefined;
+    })
     .overrideProvider(ExchangeRatesService)
     .useValue(rates)
     .compile();
@@ -101,9 +97,9 @@ describe("parseAmount", () => {
 describe("POST /public/invoices/:token/reports", () => {
   beforeEach(() => {
     jest.clearAllMocks();
-    upload.mockResolvedValue({ error: null });
-    remove.mockResolvedValue({ error: null });
-    rpc.mockResolvedValue({ data: "report-1", error: null });
+    upload.mockResolvedValue(undefined);
+    remove.mockResolvedValue(undefined);
+    execute.mockResolvedValue({ rows: [{ id: "report-1" }] });
   });
 
   const post = (app: INestApplication) =>
@@ -120,17 +116,11 @@ describe("POST /public/invoices/:token/reports", () => {
     expect(res.body).toEqual({ id: "report-1", amountUsd: 40, receiptUploaded: true });
     const path = upload.mock.calls[0][0] as string;
     expect(path).toMatch(/^org-1\/inv-1\/[0-9a-f-]{36}\.png$/);
-    expect(upload.mock.calls[0][2]).toMatchObject({ contentType: "image/png", upsert: false });
-    expect(rpc).toHaveBeenCalledWith(
-      "submit_payment_report",
-      expect.objectContaining({
-        p_invoice_id: "inv-1",
-        p_amount_usd: 40,
-        p_currency: "USD",
-        p_rate_bs: null,
-        p_receipt_path: path,
-      }),
-    );
+    expect(upload.mock.calls[0][2]).toBe("image/png");
+    const q = renderQuery(execute.mock.calls[0][0]);
+    expect(q.sql).toContain("public.submit_payment_report");
+    // factura, método, referencia, monto USD, moneda, monto original, tasa, comprobante
+    expect(q.params).toEqual(["inv-1", "zelle", "ZL-12345", 40, "USD", 40, null, path]);
     await app.close();
   });
 
@@ -144,15 +134,16 @@ describe("POST /public/invoices/:token/reports", () => {
       .expect(201);
     expect(res.body).toEqual({ id: "report-1", amountUsd: 50, receiptUploaded: false });
     expect(upload).not.toHaveBeenCalled();
-    expect(rpc).toHaveBeenCalledWith(
-      "submit_payment_report",
-      expect.objectContaining({
-        p_amount_usd: 50,
-        p_amount_original: 2500,
-        p_rate_bs: 50,
-        p_receipt_path: null,
-      }),
-    );
+    expect(renderQuery(execute.mock.calls[0][0]).params).toEqual([
+      "inv-1",
+      "pago_movil",
+      "00123456",
+      50,
+      "VES",
+      2500,
+      50,
+      null,
+    ]);
     await app.close();
   });
 
@@ -169,7 +160,7 @@ describe("POST /public/invoices/:token/reports", () => {
       .expect(400);
     expect(res.body.message).toContain("imagen");
     expect(upload).not.toHaveBeenCalled();
-    expect(rpc).not.toHaveBeenCalled();
+    expect(execute).not.toHaveBeenCalled();
     await app.close();
   });
 
@@ -208,12 +199,12 @@ describe("POST /public/invoices/:token/reports", () => {
       .field("referenceNumber", "ZL-1234")
       .field("amountReported", "abc")
       .expect(400);
-    expect(rpc).not.toHaveBeenCalled();
+    expect(execute).not.toHaveBeenCalled();
     await app.close();
   });
 
   it("si la BD rechaza el reporte borra el comprobante y devuelve el error de negocio", async () => {
-    rpc.mockResolvedValueOnce({ data: null, error: { message: "duplicate_reference" } });
+    execute.mockRejectedValueOnce(new Error("duplicate_reference"));
     const app = await makeApp();
     const res = await post(app)
       .field("method", "zelle")
@@ -222,19 +213,19 @@ describe("POST /public/invoices/:token/reports", () => {
       .attach("file", PNG, { filename: "pago.png", contentType: "image/png" })
       .expect(409);
     expect(res.body.message).toContain("referencia");
-    expect(remove).toHaveBeenCalledWith([upload.mock.calls[0][0]]);
+    expect(remove).toHaveBeenCalledWith(upload.mock.calls[0][0]);
     await app.close();
   });
 
   it("mapea monto excedido a 422 y factura pagada a 409", async () => {
     const app = await makeApp();
-    rpc.mockResolvedValueOnce({ data: null, error: { message: "amount_exceeds_balance" } });
+    execute.mockRejectedValueOnce(new Error("amount_exceeds_balance"));
     await post(app)
       .field("method", "zelle")
       .field("referenceNumber", "ZL-12345")
       .field("amountReported", "999")
       .expect(422);
-    rpc.mockResolvedValueOnce({ data: null, error: { message: "invoice_paid" } });
+    execute.mockRejectedValueOnce(new Error("invoice_paid"));
     await post(app)
       .field("method", "zelle")
       .field("referenceNumber", "ZL-12346")
