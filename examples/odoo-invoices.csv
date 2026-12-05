@@ -1,0 +1,9 @@
+Number,Customer,Tax ID,Mobile,Email,Invoice Date,Due Date,Amount Due
+INV/2026/0001,Grupo Alfa C.A.,J-30555111-2,+58 412 5550201,cobranza@grupoalfa.example,2026-11-01,2026-12-01,"1,250.00"
+INV/2026/0002,Grupo Alfa C.A.,J-30555111-2,+58 412 5550201,cobranza@grupoalfa.example,2026-11-15,2026-12-15,480.5
+INV/2026/0003,Transportes Delta,J-29222333-0,+58 414 5550202,,2026-11-20,2026-12-20,"3,100.00"
+INV/2026/0004,Café Montaña,V-15555666-3,+58 424 5550203,hola@cafemontana.example,2026-12-01,2027-01-05,89.99
+INV/2026/0005,Agroinsumos del Llano,J-31888999-7,+58 416 5550204,ventas@agrollano.example,2026-12-02,2027-01-15,"12,480.75"
+INV/2026/0003,Transportes Delta,J-29222333-0,+58 414 5550202,,2026-11-20,2026-12-20,"3,100.00"
+INV/2026/0006,Estudio Jurídico Pérez,J-30777000-1,,,2026-12-03,2027-01-20,600
+INV/2026/0007,Mueblería Moderna,J-30123000-8,+58 412 5550207,info@moderna.example,2026-12-04,not-a-date,300

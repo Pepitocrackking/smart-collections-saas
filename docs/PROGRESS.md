@@ -3,17 +3,16 @@
 > Léelo primero tras cualquier /clear (la skill `fases` lo indica). Se actualiza en cada tarea.
 
 **Repo:** https://github.com/Pepitocrackking/smart-collections-saas · **Rama:** main
-**Fase actual:** 4 — Importación masiva CSV/Excel
-**Tarea actual:** 4.5 — Archivos de ejemplo + tests · estado: PENDIENTE
+**Fase actual:** 5 — Tasa BCV y portal público de pago
+**Tarea actual:** 5.1 — Servicio de tasa BCV · estado: PENDIENTE
 
 ## Siguiente paso (concreto)
 
-Fase 4, tarea 4.5 (última): crear `examples/` con archivos de ejemplo reales para probar la importación: `examples/saint-facturas.csv` (estilo Saint: `;` como separador, fechas DD/MM/AAAA, montos `1.234,56`), `examples/odoo-facturas.csv` (cabeceras en inglés, fechas ISO) y `examples/facturas.xlsx` (generado con `exceljs`; script `scripts/gen-example-xlsx.mjs` o similar), cada uno con algunas filas inválidas/duplicadas a propósito. Añadir tests que los usen: en api (`apps/api/src/imports/examples.spec.ts`: parsear cada archivo, `autoDetectMapping` debe resolver los 5 obligatorios y `validateTable` debe dar los conteos esperados) y un e2e que suba uno de ellos. Documentar en un `examples/README.md` cómo usarlos. Luego **cierre de Fase 4**: verificar criterio de PLAN.md (subir archivo de ejemplo → deudores+facturas con reporte de errores por fila), build + lint + format + tests (shared, api, db:test, e2e), marcar fase COMPLETA, tag `fase-4`, y dejar como siguiente paso la Fase 5 / tarea 1 (servicio de tasa BCV).
+Fase 5, tarea 1: servicio de tasa BCV en el API (`apps/api/src/exchange-rates/`): cliente HTTP a `BCV_RATE_API_URL` (por defecto `https://ve.dolarapi.com/v1/dolares/oficial`, ver `.env.example`; usa `fetch` nativo con timeout y valida la respuesta con zod), caché diario en la tabla `exchange_rates` (fila global `org_id is null`, índice único por `rate_date`; solo escribe el service role), fallback a la última tasa guardada si la API externa falla, y override manual por organización (`exchange_rates.org_id = <org>`, lo fija un owner/admin vía `PUT /exchange-rates/override` con `AuthGuard` existente en `apps/api/src/auth/auth.guard.ts`). Un `@Cron` diario refresca la tasa y `GET /exchange-rates/current` devuelve la vigente para la org (override > global de hoy > última conocida). Tests unitarios con `fetch` simulado (éxito, caída de la API, respuesta inválida, override). Revisa primero las columnas reales de `exchange_rates` en `supabase/migrations/20261205000001_schema_base.sql`. Luego tareas 5.2 (endpoint público por token), 5.3 (`/pay/[token]`), 5.4 (reporte de pago + comprobante) y 5.5 (rate limiting).
 
 ## Último avance
 
-2026-12-05 — Tarea 4.4 HECHA: importación transaccional. Migración `20261205000005_import_invoices.sql` (función `import_invoices(p_org, p_rows)` security definer, solo service_role; reutiliza deudores por RIF o nombre+teléfono, omite facturas existentes, todo-o-nada), `POST /imports/run` (re-valida en servidor, org del guard), web: botón "Importar N facturas" + pantalla de resumen. 14 asserts pgTAP nuevos (`import.test.sql`), 26 tests api, 13 e2e en verde.
-2026-12-05 — Tareas 4.1 a 4.3 HECHAS (parser, mapeo en UI, validación fila a fila).
+2026-12-05 — **Fase 4 COMPLETA** (tag `fase-4`): importación masiva CSV/Excel. API: `AuthGuard` (JWT Supabase), parser CSV/XLSX con límites (5 MB/5000 filas/50 columnas), `POST /imports/preview|validate|run`; SQL: `import_invoices` transaccional (todo o nada); web: `/dashboard/importar` (subida, mapeo autodetectado, validación por fila, importación y resumen); `examples/` con archivos estilo Saint, Odoo y Excel. Verificado: 53 tests shared, 29 api, 38 asserts pgTAP, 14 e2e Playwright, lint, prettier, build.
 
 ## Fases
 
@@ -23,8 +22,8 @@ Fase 4, tarea 4.5 (última): crear `examples/` con archivos de ejemplo reales pa
 | 1   | Fundaciones del monorepo                     | COMPLETA  |
 | 2   | Base de datos multi-tenant                   | COMPLETA  |
 | 3   | Auth y panel base                            | COMPLETA  |
-| 4   | Importación masiva CSV/Excel                 | EN CURSO  |
-| 5   | Tasa BCV y portal público de pago            | PENDIENTE |
+| 4   | Importación masiva CSV/Excel                 | COMPLETA  |
+| 5   | Tasa BCV y portal público de pago            | EN CURSO  |
 | 6   | Conciliación y notificaciones en tiempo real | PENDIENTE |
 | 7   | Motor de cobranza y mensajería               | PENDIENTE |
 | 8   | Dashboard financiero                         | PENDIENTE |
@@ -33,11 +32,11 @@ Fase 4, tarea 4.5 (última): crear `examples/` con archivos de ejemplo reales pa
 
 ## Tareas de la fase actual
 
-- [x] 4.1 Parser CSV/XLSX en el API (con límites de tamaño)
-- [x] 4.2 Mapeo de columnas en UI + vista previa
-- [x] 4.3 Validación fila a fila, deduplicación por número de factura
-- [x] 4.4 Importación transaccional y resumen (creadas / omitidas / con error)
-- [ ] 4.5 Archivos de ejemplo + tests
+- [ ] 5.1 Servicio de tasa BCV (API pública, caché diario, fallback + override manual)
+- [ ] 5.2 Endpoint público por token (solo lectura de lo necesario)
+- [ ] 5.3 Página `/pay/[token]` con desglose, métodos de pago y botón copiar
+- [ ] 5.4 Formulario de reporte de pago + subida de comprobante a Storage privado
+- [ ] 5.5 Rate limiting y protección anti-abuso del portal
 
 ## Cómo correr el proyecto
 
@@ -46,7 +45,8 @@ pnpm install
 pnpm lint          # eslint
 pnpm format:check  # prettier
 pnpm --filter @smart-collections/api dev   # API en :4000
-pnpm --filter @smart-collections/api test   # 16 tests (parser + endpoint)
+pnpm --filter @smart-collections/api test   # 29 tests (importación)
+pnpm --filter @smart-collections/api examples:xlsx   # regenera examples/facturas-excel.xlsx
 pnpm --filter @smart-collections/web dev   # web en :3000
 pnpm dev           # shared build + api y web en paralelo
 pnpm db:start      # Supabase local (API :55321, DB :55322, Studio :55323)

@@ -147,24 +147,46 @@ export function autoDetectMapping(headers: string[]): ColumnMapping {
   const normalized = headers.map(normalizeHeader);
   const used = new Set<number>();
 
-  const assign = (match: (header: string, aliases: readonly string[]) => boolean) => {
-    for (const field of IMPORT_FIELDS) {
-      if (mapping[field.key] !== null) continue;
-      const idx = normalized.findIndex(
-        (h, i) => !used.has(i) && h !== "" && match(h, field.aliases),
+  // 1) coincidencia exacta con un alias
+  for (const field of IMPORT_FIELDS) {
+    const idx = normalized.findIndex(
+      (h, i) => !used.has(i) && h !== "" && (field.aliases as readonly string[]).includes(h),
+    );
+    if (idx !== -1) {
+      mapping[field.key] = idx;
+      used.add(idx);
+    }
+  }
+
+  // 2) la cabecera contiene un alias (≥4 letras); gana el alias más largo y, a igualdad, la columna
+  //    más a la izquierda. Se ignoran columnas de código/ID ("Código Cliente" no es el nombre).
+  for (const field of IMPORT_FIELDS) {
+    if (mapping[field.key] !== null) continue;
+    let bestIdx = -1;
+    let bestScore = 0;
+    for (let idx = 0; idx < normalized.length; idx++) {
+      const h = normalized[idx]!;
+      if (used.has(idx) || h === "" || CODE_HEADER.test(h)) continue;
+      const score = Math.max(
+        0,
+        ...(field.aliases as readonly string[])
+          .filter((a) => a.length >= 4 && h.includes(a))
+          .map((a) => a.length),
       );
-      if (idx !== -1) {
-        mapping[field.key] = idx;
-        used.add(idx);
+      if (score > bestScore) {
+        bestIdx = idx;
+        bestScore = score;
       }
     }
-  };
-  assign((h, aliases) => aliases.includes(h));
-  assign((h, aliases) =>
-    aliases.some((a) => a.length >= 4 && (h.includes(a) || a.includes(h)) && h.length >= 3),
-  );
+    if (bestIdx !== -1) {
+      mapping[field.key] = bestIdx;
+      used.add(bestIdx);
+    }
+  }
   return mapping;
 }
+
+const CODE_HEADER = /^(codigo|cod|code|id)( |$)/;
 
 /** Campos obligatorios que aún no tienen columna asignada. */
 export function missingRequiredFields(mapping: ColumnMapping): ImportFieldKey[] {

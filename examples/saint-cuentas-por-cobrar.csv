@@ -1,0 +1,12 @@
+﻿Código Cliente;Nombre del Cliente;RIF;Teléfono;Correo;Nº Documento;Monto Pendiente;Fecha Vencimiento
+C-0001;Distribuidora Los Andes C.A.;J-30123456-7;0412-5550111;compras@losandes.example;FAC-00101;1.250,00;15/01/2027
+C-0001;Distribuidora Los Andes C.A.;J-30123456-7;0412-5550111;compras@losandes.example;FAC-00102;480,50;05/02/2027
+C-0002;Ferretería El Tornillo;J-29876543-2;0414-5550122;;FAC-00103;920,75;20/12/2026
+C-0003;Inversiones Caribe 2000;J-40111222-3;+58 416 5550133;admin@caribe2000.example;FAC-00104;3.100,00;31/01/2027
+C-0004;Panadería La Espiga;V-12345678-0;0424-5550144;;FAC-00105;75,25;28/12/2026
+C-0005;Servicios Técnicos Orinoco;J-31555444-8;0412-5550155;info@orinoco.example;FAC-00106;1.999,99;10/03/2027
+C-0006;Comercial Mérida;J-28777666-1;0414-5550166;;FAC-00101;100,00;15/01/2027
+C-0007;Taller Mecánico Rápido;J-30999888-5;12345;;FAC-00107;250,00;12/02/2027
+C-0008;Librería Central;J-30222333-4;0426-5550188;ventas@libreriacentral.example;FAC-00108;abc;12/02/2027
+C-0009;Hotel Los Roques;J-31000111-6;0412-5550199;reservas@losroques.example;FAC-00109;5.400,00;31/02/2027
+C-0010;Clínica San Rafael;J-30444555-9;0414-5550100;pagos@sanrafael.example;FAC-00110;2.350,40;30/01/2027

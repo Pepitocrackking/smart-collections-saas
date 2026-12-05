@@ -50,6 +50,16 @@ describe("autoDetectMapping", () => {
     });
   });
 
+  it("no confunde columnas de código con el dato (Código Cliente ≠ nombre)", () => {
+    const m = autoDetectMapping([
+      "Código Cliente",
+      "Nombre del Cliente",
+      "RIF / Cédula",
+      "Saldo USD",
+    ]);
+    expect(m).toMatchObject({ debtor_name: 1, tax_id: 2, amount_usd: 3 });
+  });
+
   it("no asigna la misma columna a dos campos y reporta lo que falta", () => {
     const m = autoDetectMapping(["Cliente", "Total"]);
     expect(hasDuplicateColumns(m)).toBe(false);

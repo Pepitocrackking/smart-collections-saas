@@ -154,3 +154,25 @@ test("importar: crea deudores y facturas en una organización nueva y evita dupl
   await expect(page.getByRole("button", { name: /^Importar \d+ facturas/ })).toHaveCount(0);
   await expect(page.getByText("No hay filas válidas para importar")).toBeVisible();
 });
+
+test("importar: los archivos de ejemplo (Saint, Odoo y Excel) se leen y validan", async ({
+  page,
+}) => {
+  await login(page, "demo@smartcollections.test");
+  const cases = [
+    { file: "saint-cuentas-por-cobrar.csv", rows: "11", valid: "7", errors: "3", dups: "1" },
+    { file: "odoo-invoices.csv", rows: "8", valid: "5", errors: "2", dups: "1" },
+    { file: "facturas-excel.xlsx", rows: "8", valid: "5", errors: "2", dups: "1" },
+  ];
+  for (const c of cases) {
+    await page.goto("/dashboard/importar");
+    await page.getByLabel(/Archivo \(\.csv o \.xlsx/).setInputFiles(`../../examples/${c.file}`);
+    await expect(page.getByText(`Detectamos ${c.rows} filas`)).toBeVisible();
+    await expect(page.getByText("Mapeo completo.")).toBeVisible();
+    await page.getByRole("button", { name: "Validar datos" }).click();
+    const result = page.getByTestId("validation-result");
+    await expect(result.locator("dd").nth(0)).toHaveText(c.valid);
+    await expect(result.locator("dd").nth(1)).toHaveText(c.errors);
+    await expect(result.locator("dd").nth(2)).toHaveText(c.dups);
+  }
+});
