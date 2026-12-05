@@ -4,15 +4,15 @@
 
 **Repo:** https://github.com/Pepitocrackking/smart-collections-saas · **Rama:** main
 **Fase actual:** 1 — Fundaciones del monorepo
-**Tarea actual:** 1.3 — apps/web: Next.js + Tailwind + página base · estado: PENDIENTE
+**Tarea actual:** 1.4 — packages/shared: tipos y zod · estado: PENDIENTE
 
 ## Siguiente paso (concreto)
 
-Tarea 1.3: crear `apps/web` (Next.js App Router + TypeScript + Tailwind, puerto 3000, UI en español) con página base que consulte `NEXT_PUBLIC_API_URL/health`. Scripts `build`/`typecheck`/`lint`. Extender `tsconfig.base.json` solo donde Next lo permita.
+Tarea 1.4: crear `packages/shared` (`@smart-collections/shared`) con tipos y esquemas zod compartidos (estados de factura `pending|in_review|paid|overdue`, métodos de pago, estado de reporte, DTO de health). Compilar a `dist` (CJS + tipos) para que lo consuman `apps/api` (CommonJS) y `apps/web`; agregar dependencia `workspace:*` en ambos y usarlo en al menos un punto (p. ej. el health) para verificar que resuelve.
 
 ## Último avance
 
-2026-12-05 — Tarea 1.2 hecha: `apps/api` con NestJS 11 + schedule + `GET /health`; typecheck, test, build y arranque real verificados.
+2026-12-05 — Tarea 1.3 hecha: `apps/web` con Next.js 16 + Tailwind 4, página base que consulta `/health` de la API. Typecheck, build y prueba real web+API verificados.
 
 ## Fases
 
@@ -34,7 +34,7 @@ Tarea 1.3: crear `apps/web` (Next.js App Router + TypeScript + Tailwind, puerto 
 
 - [x] 1.1 Workspace pnpm, tsconfig base, eslint/prettier, .gitignore, .env.example
 - [x] 1.2 apps/api: NestJS + schedule + /health
-- [ ] 1.3 apps/web: Next.js + Tailwind + página base
+- [x] 1.3 apps/web: Next.js + Tailwind + página base
 - [ ] 1.4 packages/shared: tipos y zod
 - [ ] 1.5 supabase init + docker-compose + scripts raíz
 - [ ] 1.6 GitHub Actions (install, lint, build, test)
@@ -47,6 +47,7 @@ pnpm lint          # eslint
 pnpm format:check  # prettier
 pnpm --filter @smart-collections/api dev   # API en :4000
 pnpm --filter @smart-collections/api test
+pnpm --filter @smart-collections/web dev   # web en :3000
 ```
 
 (se amplía en la Fase 1)
