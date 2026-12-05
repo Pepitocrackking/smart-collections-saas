@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { login } from "./helpers";
+import { login, logout } from "./helpers";
 
 test("pagos: la bandeja lista los reportes pendientes de mi organización", async ({ page }) => {
   await login(page, "demo@smartcollections.test");
@@ -110,6 +110,20 @@ test("pagos: aprobar abonos parciales y rechazar con motivo actualiza la factura
   await page.goto("/dashboard/facturas");
   await expect(page.getByRole("row", { name: new RegExp(number) })).toContainText("Pagada");
 
+  // Historial de la factura (auditoría)
+  await page.goto("/dashboard/facturas");
+  await page.getByRole("link", { name: number }).click();
+  const history = page.getByLabel("Historial de la factura");
+  await expect(history).toContainText("demo@smartcollections.test creó la factura");
+  await expect(history).toContainText("El cliente reportó un pago de $40.00");
+  await expect(history).toContainText("Zelle · ref. A-" + ts + " · con comprobante");
+  await expect(history).toContainText(`aprobó el pago ref. A-${ts}`);
+  await expect(history).toContainText(`rechazó el pago ref. B-${ts}`);
+  await expect(history).toContainText("Motivo: No llegó al banco");
+  await expect(history).toContainText("Estado: En revisión → Pagada");
+  // lo más reciente arriba
+  await expect(history.locator("li").first()).toContainText("Estado: En revisión → Pagada");
+
   // Historial en la bandeja
   await page.goto("/dashboard/pagos?estado=approved");
   await expect(page.getByRole("row", { name: new RegExp(`A-${ts}`) })).toContainText("Aprobado");
@@ -119,7 +133,7 @@ test("pagos: aprobar abonos parciales y rechazar con motivo actualiza la factura
   );
 
   // El viewer no ve los controles de revisión
-  await page.getByRole("button", { name: "Cerrar sesión" }).click();
+  await logout(page);
   await login(page, "viewer@smartcollections.test");
   await page.goto("/dashboard/pagos?estado=todos");
   await expect(page.getByRole("button", { name: "Aprobar" })).toHaveCount(0);

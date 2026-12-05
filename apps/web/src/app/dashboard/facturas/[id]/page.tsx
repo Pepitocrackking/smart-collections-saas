@@ -3,6 +3,7 @@ import { effectiveInvoiceStatus, formatUsd, type InvoiceStatus } from "@smart-co
 import { ConfirmButton } from "@/components/confirm-button";
 import { CopyButton } from "@/components/copy-button";
 import { InvoiceForm } from "@/components/invoice-form";
+import { InvoiceHistory } from "@/components/invoice-history";
 import { Card, PageHeader, StatusBadge } from "@/components/ui/misc";
 import {
   deleteInvoiceAction,
@@ -59,6 +60,7 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
             <p className="mb-3 break-all rounded bg-slate-50 p-2 text-xs text-slate-700">{link}</p>
             <CopyButton text={link} />
           </Card>
+          <InvoiceHistory invoiceId={id} />
           {writable && invoice.status !== "paid" && (
             <Card>
               <h2 className="mb-1 font-semibold">Registrar pago</h2>

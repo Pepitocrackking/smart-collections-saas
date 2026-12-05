@@ -3,14 +3,16 @@
 > Léelo primero tras cualquier /clear (la skill `fases` lo indica). Se actualiza en cada tarea.
 
 **Repo:** https://github.com/Pepitocrackking/smart-collections-saas · **Rama:** main
-**Fase actual:** 6 — Conciliación y notificaciones en tiempo real
-**Tarea actual:** 6.4 — Historial/auditoría por factura · estado: PENDIENTE
+**Fase actual:** 7 — Motor de cobranza y mensajería
+**Tarea actual:** 7.1 — CRUD de reglas escalonadas · estado: PENDIENTE
 
 ## Siguiente paso (concreto)
 
-Fase 6, tarea 1: bandeja de reportes en `/dashboard/pagos` (nueva entrada en `apps/web/src/components/sidebar.tsx`): lista `payment_reports` de la org (RLS ya permite leer a los miembros) con factura, deudor, método, referencia, monto original (`currency`/`amount_original`) y equivalente USD (`amount_reported`), estado y fecha; filtro por estado (pendientes por defecto). Cada fila abre el comprobante con **URL firmada** (`supabase.storage.from("payment_receipts").createSignedUrl(path, 60)` desde el servidor; el bucket es privado y la policy de lectura es para miembros). Luego 6.2 (aprobar/rechazar: función SQL transaccional `review_payment_report` — suma a `amount_paid_usd`, pasa a `paid` si cubre el total, si no vuelve a `pending`/`overdue` según fecha; rechazar con nota; solo owner/admin), 6.3 (Realtime: toast + contador de pendientes en el sidebar; las tablas ya están en la publicación `supabase_realtime`) y 6.4 (historial/auditoría por factura).
+Fase 7, tarea 1: CRUD de reglas escalonadas de cobranza en `/dashboard/cobranza` (nueva entrada en `apps/web/src/components/sidebar.tsx`), sobre la tabla `dunning_rules` (`name`, `days_offset` −60..365, `channel` whatsapp|email, `template`, `notify_manager`, `active`; único `(org_id, days_offset, channel)`; el seed trae 4 reglas con variables `{{deudor}} {{factura}} {{monto}} {{vencimiento}} {{dias_vencida}} {{link}}`). Patrón a seguir: `apps/web/src/lib/debtor-actions.ts` + `components/debtor-form.tsx` (Server Actions + `parseForm` con zod de `packages/shared`; escritura solo owner/admin vía RLS; viewer solo lee). Añade `dunningRuleInputSchema` en `packages/shared/src/schemas.ts` (valida que la plantilla solo use variables conocidas y que `notify_manager` solo se use con plantillas internas), lista con activar/desactivar, crear, editar y eliminar, e2e en `apps/web/e2e/cobranza.spec.ts`. Luego 7.2 (motor puro `packages/shared`/API testeado), 7.3 (proveedores + `SimulatedProvider`), 7.4 (Evolution API + Resend), 7.5 (cola con reintentos), 7.6 (plantillas + alerta al gerente), 7.7 (webhook firmado + `workflows/n8n-collection.json`) y 7.8 (cron + endpoint manual).
 
 ## Último avance
+
+2026-12-05 — **Fase 6 COMPLETA** (tag `fase-6`): bandeja `/dashboard/pagos` con comprobante por URL firmada, aprobar/rechazar (`review_payment_report`: abonos parciales, tope al saldo, estado `paid`/`in_review`/`overdue`/`pending`), Supabase Realtime (aviso + contador + refresco en vivo) e historial/auditoría por factura (`invoice_events` por triggers). Verificado: 66 tests api, 58 shared, 84 asserts pgTAP, 23 e2e Playwright, lint, prettier, build.
 
 2026-12-05 — **Fase 5 COMPLETA** (tag `fase-5`): tasa BCV (cliente DolarApi, caché diario, fallback, override manual, cron), `GET /public/invoices/:token`, página `/pay/[token]` (desglose USD/Bs, copiar datos bancarios), reporte de pago con comprobante a Storage privado (`submit_payment_report` transaccional), rate limiting por IP y por token (`@nestjs/throttler`), honeypot. Verificado: 66 tests api, 55 shared, 52 asserts pgTAP, 17 e2e Playwright, lint, prettier, build.
 
@@ -28,18 +30,22 @@ Fase 6, tarea 1: bandeja de reportes en `/dashboard/pagos` (nueva entrada en `ap
 | 3   | Auth y panel base                            | COMPLETA  |
 | 4   | Importación masiva CSV/Excel                 | COMPLETA  |
 | 5   | Tasa BCV y portal público de pago            | COMPLETA  |
-| 6   | Conciliación y notificaciones en tiempo real | EN CURSO  |
-| 7   | Motor de cobranza y mensajería               | PENDIENTE |
+| 6   | Conciliación y notificaciones en tiempo real | COMPLETA  |
+| 7   | Motor de cobranza y mensajería               | EN CURSO  |
 | 8   | Dashboard financiero                         | PENDIENTE |
 | 9   | Simulador y demo                             | PENDIENTE |
 | 10  | Pulido y entrega                             | PENDIENTE |
 
 ## Tareas de la fase actual
 
-- [x] 6.1 Bandeja de reportes pendientes con vista del comprobante (URL firmada)
-- [x] 6.2 Aprobar/rechazar (pagos parciales, estado `paid`/`in_review`)
-- [x] 6.3 Supabase Realtime: toast + contador de pendientes
-- [ ] 6.4 Historial/auditoría por factura
+- [ ] 7.1 CRUD de reglas escalonadas (`dunning_rules`: −3, 0, +3, +7 días, canal, plantilla)
+- [ ] 7.2 Motor puro de evaluación (testeado): qué regla aplica a cada factura hoy, sin duplicar envíos
+- [ ] 7.3 Interfaz de proveedores + `SimulatedProvider`
+- [ ] 7.4 `EvolutionApiProvider` (WhatsApp) y `ResendProvider` (email)
+- [ ] 7.5 Cola con reintentos/backoff + `message_logs`
+- [ ] 7.6 Plantillas con variables y alerta al gerente
+- [ ] 7.7 Adaptador opcional por webhook firmado + `workflows/n8n-collection.json`
+- [ ] 7.8 Cron `@nestjs/schedule` diario + endpoint manual de ejecución
 
 ## Cómo correr el proyecto
 
@@ -54,7 +60,7 @@ pnpm --filter @smart-collections/web dev   # web en :3000
 pnpm dev           # shared build + api y web en paralelo
 pnpm db:start      # Supabase local (API :55321, DB :55322, Studio :55323)
 pnpm db:reset      # aplica migraciones + seed
-pnpm db:test       # tests pgTAP de RLS
+pnpm db:test       # tests pgTAP (RLS, importación, pagos, historial)
 pnpm setup:env     # genera apps/web/.env.local y apps/api/.env desde Supabase local
 pnpm db:types      # regenera apps/web/src/lib/database.types.ts
 pnpm --filter @smart-collections/shared build && pnpm --filter @smart-collections/api build && pnpm --filter @smart-collections/web build && pnpm --filter @smart-collections/web e2e   # e2e (web :3100 + api :4000; requiere db:start + seed)

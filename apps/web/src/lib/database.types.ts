@@ -152,6 +152,55 @@ export type Database = {
           },
         ];
       };
+      invoice_events: {
+        Row: {
+          actor_email: string | null;
+          actor_id: string | null;
+          created_at: string;
+          data: NonNullable<Json>;
+          id: string;
+          invoice_id: string;
+          kind: string;
+          org_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          actor_email?: string | null;
+          actor_id?: string | null;
+          created_at?: string;
+          data?: NonNullable<Json>;
+          id?: string;
+          invoice_id: string;
+          kind: string;
+          org_id: string;
+        };
+        Update: {
+          actor_email?: string | null;
+          actor_id?: string | null;
+          created_at?: string;
+          data?: NonNullable<Json>;
+          id?: string;
+          invoice_id?: string;
+          kind?: string;
+          org_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "invoice_events_invoice_id_org_id_fkey";
+            columns: ["invoice_id", "org_id"];
+            isOneToOne: false;
+            referencedRelation: "invoices";
+            referencedColumns: ["id", "org_id"];
+          },
+          {
+            foreignKeyName: "invoice_events_org_id_fkey";
+            columns: ["org_id"];
+            isOneToOne: false;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       invoices: {
         Row: {
           amount_paid_usd: number;
@@ -428,6 +477,10 @@ export type Database = {
       has_org_role: { Args: { p_org: string; p_roles: string[] }; Returns: boolean };
       import_invoices: { Args: { p_org: string; p_rows: Json }; Returns: Json };
       is_org_member: { Args: { p_org: string }; Returns: boolean };
+      log_invoice_event: {
+        Args: { p_actor?: string; p_data: Json; p_invoice: string; p_kind: string; p_org: string };
+        Returns: undefined;
+      };
       review_payment_report: {
         Args: { p_amount_usd?: number; p_approve: boolean; p_note?: string; p_report_id: string };
         Returns: Json;
