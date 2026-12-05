@@ -3,16 +3,16 @@
 > Léelo primero tras cualquier /clear (la skill `fases` lo indica). Se actualiza en cada tarea.
 
 **Repo:** https://github.com/Pepitocrackking/smart-collections-saas · **Rama:** main
-**Fase actual:** 1 — Fundaciones del monorepo
-**Tarea actual:** 1.6 — GitHub Actions (install, lint, build, test) · estado: PENDIENTE
+**Fase actual:** 2 — Base de datos multi-tenant
+**Tarea actual:** 2.1 — Migración con tablas base · estado: PENDIENTE
 
 ## Siguiente paso (concreto)
 
-Tarea 1.6: crear `.github/workflows/ci.yml` (checkout, pnpm 12.14.0, Node 24, `pnpm install --frozen-lockfile`, `pnpm lint`, `pnpm format:check`, `pnpm build`, `pnpm test`; el build va antes del test porque api/web usan `packages/shared` compilado). Verificar con `gh run watch` tras el push. Luego cierre de fase 1 (criterio en PLAN.md) y tag `fase-1`.
+Fase 2, tarea 2.1: `npx supabase migration new schema_base` y escribir en `supabase/migrations/` las tablas `organizations`, `organization_members` (roles owner/admin/viewer), `debtors`, `invoices`, `payment_reports`, `dunning_rules`, `message_logs`, `exchange_rates` (modelo del manual §5 + las adicionales de DECISIONS.md). Verificar con `pnpm db:start && pnpm db:reset`. Recordar: puertos 553xx; `pnpm db:stop` al terminar.
 
 ## Último avance
 
-2026-12-05 — Tarea 1.5 hecha: `supabase init`, `docker-compose.yml` + `Dockerfile`, scripts raíz (`dev`, `db:*`, `docker:*`). Verificado: `supabase start` + `db reset`, y `docker compose up` con web y api operativas.
+2026-12-05 — **Fase 1 COMPLETA** (tag `fase-1`). Tarea 1.6: CI en GitHub Actions (lint, format, build, typecheck, test) en verde.
 
 ## Fases
 
@@ -37,7 +37,7 @@ Tarea 1.6: crear `.github/workflows/ci.yml` (checkout, pnpm 12.14.0, Node 24, `p
 - [x] 1.3 apps/web: Next.js + Tailwind + página base
 - [x] 1.4 packages/shared: tipos y zod
 - [x] 1.5 supabase init + docker-compose + scripts raíz
-- [ ] 1.6 GitHub Actions (install, lint, build, test)
+- [x] 1.6 GitHub Actions (install, lint, build, test)
 
 ## Cómo correr el proyecto
 
