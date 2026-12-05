@@ -10,6 +10,9 @@ import { AuthGuard } from "../auth/auth.guard";
 const service = {
   runForOrg: jest.fn().mockResolvedValue({ orgId: "org-1", enqueued: 2 }),
   runAll: jest.fn().mockResolvedValue({ orgs: [], errors: [] }),
+  simulate: jest
+    .fn()
+    .mockResolvedValue({ date: "2026-12-05", orgName: "X", messages: [], skipped: [] }),
 };
 
 function fakeSupabase(role: "owner" | "admin" | "viewer") {
@@ -99,5 +102,29 @@ describe("DunningController", () => {
       .set("X-Cron-Secret", "x")
       .expect(503);
     await sinSecreto.close();
+  });
+
+  it("POST /dunning/simulate: owner/admin, valida la fecha y nunca envía", async () => {
+    const app = await makeApp("admin");
+    const http = () => request(app.getHttpServer()).post("/dunning/simulate");
+    await http().expect(401);
+    await http().set("Authorization", "Bearer valido").send({}).expect(200);
+    expect(service.simulate).toHaveBeenLastCalledWith("org-1", undefined);
+    const soon = new Date(Date.now() + 5 * 86_400_000).toISOString().slice(0, 10);
+    await http().set("Authorization", "Bearer valido").send({ date: soon }).expect(200);
+    expect(service.simulate).toHaveBeenLastCalledWith("org-1", soon);
+    for (const bad of ["ayer", "2026-02-31", "2099-01-01", 20261205]) {
+      await http().set("Authorization", "Bearer valido").send({ date: bad }).expect(400);
+    }
+    expect(service.simulate).toHaveBeenCalledTimes(2);
+    expect(service.runForOrg).not.toHaveBeenCalled();
+    await app.close();
+
+    const viewer = await makeApp("viewer");
+    await request(viewer.getHttpServer())
+      .post("/dunning/simulate")
+      .set("Authorization", "Bearer valido")
+      .expect(403);
+    await viewer.close();
   });
 });

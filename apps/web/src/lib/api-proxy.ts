@@ -45,8 +45,8 @@ export async function forwardToApi(request: Request, path: string) {
   }
 }
 
-/** Igual que `forwardToApi` pero para llamadas sin cuerpo (p. ej. «ejecutar ahora»). */
-export async function forwardActionToApi(path: string) {
+/** Igual que `forwardToApi` pero para llamadas sin archivo: sin cuerpo («ejecutar ahora») o con JSON. */
+export async function forwardActionToApi(path: string, json?: unknown) {
   const supabase = await createClient();
   const { data: userData } = await supabase.auth.getUser();
   const { data: sessionData } = await supabase.auth.getSession();
@@ -60,7 +60,11 @@ export async function forwardActionToApi(path: string) {
   try {
     const res = await fetch(`${API_URL}${path}`, {
       method: "POST",
-      headers: { Authorization: `Bearer ${token}` },
+      headers: {
+        Authorization: `Bearer ${token}`,
+        ...(json === undefined ? {} : { "Content-Type": "application/json" }),
+      },
+      body: json === undefined ? undefined : JSON.stringify(json),
     });
     const data: unknown = await res
       .json()

@@ -143,3 +143,95 @@ describe("DunningService.processQueue", () => {
     expect(send).not.toHaveBeenCalled();
   });
 });
+
+describe("DunningService.simulate (dry-run)", () => {
+  function simSetup() {
+    const writes: string[] = [];
+    const q = (table: string, rows: unknown[]) => {
+      const chain: Record<string, unknown> = {
+        select: () => chain,
+        eq: () => chain,
+        in: () => Promise.resolve({ data: rows, error: null }),
+        insert: () => (writes.push(`insert:${table}`), chain),
+        update: () => (writes.push(`update:${table}`), chain),
+      };
+      return chain;
+    };
+    const supabase = {
+      admin: {
+        rpc: jest.fn(() => (writes.push("rpc"), Promise.resolve({ data: 0, error: null }))),
+        from: (table: string) =>
+          table === "invoices"
+            ? q(table, [
+                {
+                  id: "inv-1",
+                  invoice_number: "F-1",
+                  public_token: "tok",
+                  debtors: { name: "Ana" },
+                },
+              ])
+            : q(table, [{ id: "r1", name: "Aviso" }]),
+      },
+    } as unknown as SupabaseService;
+    const send = jest.fn();
+    const messaging = {
+      providerFor: () => ({ name: "simulated", send }),
+    } as unknown as MessagingService;
+    const service = new DunningService(
+      supabase,
+      {} as ExchangeRatesService,
+      messaging,
+      new ConfigService({}),
+    );
+    jest.spyOn(service, "plan").mockResolvedValue({
+      orgName: "Org",
+      planned: [
+        {
+          invoiceId: "inv-1",
+          ruleId: "r1",
+          channel: "whatsapp",
+          recipient: "+584125550001",
+          isManagerAlert: false,
+          subject: "S",
+          body: "Hola Ana",
+          daysPastDue: 3,
+        },
+      ],
+      skipped: [{ invoiceId: "inv-1", ruleId: "r1", reason: "already_sent" }],
+    });
+    return { service, writes, send };
+  }
+
+  it("devuelve los mensajes enriquecidos y no escribe ni envía nada", async () => {
+    const { service, writes, send } = simSetup();
+    const out = await service.simulate("org-1", "2026-12-10");
+    expect(out.date).toBe("2026-12-10");
+    expect(out.messages).toEqual([
+      expect.objectContaining({
+        invoiceNumber: "F-1",
+        debtorName: "Ana",
+        ruleName: "Aviso",
+        provider: "simulated",
+        portalToken: "tok",
+        body: "Hola Ana",
+      }),
+    ]);
+    expect(out.skipped).toEqual([
+      { invoiceNumber: "F-1", ruleName: "Aviso", reason: "already_sent" },
+    ]);
+    expect(writes).toEqual([]);
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it("simula el día pedido (mediodía de Caracas) y hoy si no se indica", async () => {
+    const { service } = simSetup();
+    await service.simulate("org-1", "2026-12-10");
+    expect((service.plan as jest.Mock).mock.calls[0][1].toISOString()).toBe(
+      "2026-12-10T16:00:00.000Z",
+    );
+    await service.simulate("org-1");
+    expect(
+      Math.abs((service.plan as jest.Mock).mock.calls[1][1].getTime() - Date.now()),
+    ).toBeLessThan(5000);
+  });
+});

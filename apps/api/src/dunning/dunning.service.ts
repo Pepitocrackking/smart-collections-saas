@@ -67,6 +67,33 @@ interface RuleRow {
   notify_manager: boolean;
 }
 
+/** Un mensaje que saldría hoy, con lo necesario para mostrarlo en el simulador. */
+export interface SimulatedMessage {
+  invoiceId: string;
+  invoiceNumber: string;
+  debtorName: string;
+  ruleId: string;
+  ruleName: string;
+  channel: MessageChannel;
+  /** Proveedor que lo entregaría (simulado, evolution, resend…). */
+  provider: string;
+  recipient: string;
+  isManagerAlert: boolean;
+  subject: string;
+  body: string;
+  daysPastDue: number;
+  /** Token público de la factura, para abrir la vista previa del portal del cliente. */
+  portalToken: string;
+}
+
+export interface SimulationResult {
+  /** Día simulado (YYYY-MM-DD, hora de Caracas). */
+  date: string;
+  orgName: string;
+  messages: SimulatedMessage[];
+  skipped: { invoiceNumber: string; ruleName: string; reason: string }[];
+}
+
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 @Injectable()
@@ -235,6 +262,78 @@ export class DunningService {
       }));
 
     return { ...evaluateDunning(engineInvoices, engineRules, ctx), orgName: org.name as string };
+  }
+
+  /**
+   * Simulador (dry-run): lo mismo que haría la ejecución diaria para `date` (por defecto hoy),
+   * pero SIN marcar vencidas, encolar ni enviar nada: no escribe en la base de datos.
+   */
+  async simulate(orgId: string, date?: string): Promise<SimulationResult> {
+    // mediodía de Caracas: cae en ese mismo día en cualquier zona horaria razonable
+    const now = date ? new Date(`${date}T12:00:00-04:00`) : new Date();
+    const { planned, skipped, orgName } = await this.plan(orgId, now);
+
+    const invoiceIds = [...new Set([...planned, ...skipped].map((m) => m.invoiceId))];
+    const ruleIds = [...new Set([...planned, ...skipped].map((m) => m.ruleId))];
+    const [invoicesRes, rulesRes] = await Promise.all([
+      invoiceIds.length
+        ? this.supabase.admin
+            .from("invoices")
+            .select("id, invoice_number, public_token, debtors(name)")
+            .eq("org_id", orgId)
+            .in("id", invoiceIds)
+        : Promise.resolve({ data: [], error: null }),
+      ruleIds.length
+        ? this.supabase.admin
+            .from("dunning_rules")
+            .select("id, name")
+            .eq("org_id", orgId)
+            .in("id", ruleIds)
+        : Promise.resolve({ data: [], error: null }),
+    ]);
+    if (invoicesRes.error) throw new Error(invoicesRes.error.message);
+    if (rulesRes.error) throw new Error(rulesRes.error.message);
+    const invoices = new Map(
+      (
+        (invoicesRes.data ?? []) as unknown as {
+          id: string;
+          invoice_number: string;
+          public_token: string;
+          debtors: { name: string } | null;
+        }[]
+      ).map((i) => [i.id, i]),
+    );
+    const rules = new Map(
+      ((rulesRes.data ?? []) as { id: string; name: string }[]).map((r) => [r.id, r.name]),
+    );
+
+    return {
+      date: caracasToday(now),
+      orgName,
+      messages: planned.map((m) => {
+        const inv = invoices.get(m.invoiceId);
+        return {
+          invoiceId: m.invoiceId,
+          invoiceNumber: inv?.invoice_number ?? "—",
+          debtorName: inv?.debtors?.name ?? "—",
+          ruleId: m.ruleId,
+          ruleName: rules.get(m.ruleId) ?? "—",
+          channel: m.channel,
+          provider: this.messaging.providerFor(m.channel).name,
+          recipient: m.recipient,
+          isManagerAlert: m.isManagerAlert,
+          subject: m.subject,
+          body: m.body,
+          daysPastDue: m.daysPastDue,
+          portalToken: inv?.public_token ?? "",
+        };
+      }),
+      skipped: skipped.map((k) => ({
+        invoiceNumber: invoices.get(k.invoiceId)?.invoice_number ?? "—",
+        ruleName: rules.get(k.ruleId) ?? "—",
+        reason: k.reason,
+      })),
+    };
   }
 
   /** Encola (idempotente) los mensajes planificados. Devuelve cuántos eran nuevos. */

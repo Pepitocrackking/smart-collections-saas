@@ -29,17 +29,13 @@ export type RecoveryPoint = {
   due: number;
 };
 
-/** Monto compacto para etiquetas de eje y de barra: 1250 → "$1,3k". */
+/** Monto compacto para ejes y etiquetas de barra: 1250 → "$1,3k", 26500 → "$26,5k", 2000000 → "$2M". */
 function compactUsd(v: number): string {
-  if (v === 0) return "$0";
-  return new Intl.NumberFormat("es-VE", {
-    style: "currency",
-    currency: "USD",
-    notation: "compact",
-    maximumFractionDigits: 1,
-  })
-    .format(v)
-    .replace("US$", "$");
+  const abs = Math.abs(v);
+  const fmt = (n: number) => new Intl.NumberFormat("es-VE", { maximumFractionDigits: 1 }).format(n);
+  if (abs >= 1_000_000) return `$${fmt(v / 1_000_000)}M`;
+  if (abs >= 1000) return `$${fmt(v / 1000)}k`;
+  return `$${fmt(v)}`;
 }
 
 type TipProps = { active?: boolean; payload?: ReadonlyArray<{ payload?: unknown }> };
@@ -135,7 +131,7 @@ function AmountBars({ data, empty }: { data: BarPoint[]; empty: boolean }) {
           tick={{ fill: AXIS, fontSize: 12 }}
         />
         <YAxis
-          width={52}
+          width={56}
           tickLine={false}
           axisLine={false}
           tick={{ fill: AXIS, fontSize: 12 }}
@@ -275,7 +271,7 @@ export function RecoveryChart({ data }: { data: RecoveryPoint[] }) {
               }}
             />
             <Line
-              type="monotone"
+              type="linear"
               dataKey="rate"
               stroke={SERIES}
               strokeWidth={2}

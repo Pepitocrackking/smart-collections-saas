@@ -3,14 +3,16 @@
 > Léelo primero tras cualquier /clear (la skill `fases` lo indica). Se actualiza en cada tarea.
 
 **Repo:** https://github.com/Pepitocrackking/smart-collections-saas · **Rama:** main
-**Fase actual:** 9 — Simulador y demo
-**Tarea actual:** 9.1 — Modo dry-run del motor · estado: PENDIENTE
+**Fase actual:** 10 — Pulido y entrega
+**Tarea actual:** 10.1 — README · estado: PENDIENTE
 
 ## Siguiente paso (concreto)
 
-Fase 9, tarea 1: modo «dry-run» del motor de cobranza (`apps/api/src/dunning/`): reutilizar la evaluación pura (`packages/shared/src/dunning.ts`) y renderizar las plantillas **sin encolar ni enviar** (nada en `message_logs`); endpoint `POST /dunning/simulate` (owner/admin, su org) que devuelva los mensajes que saldrían hoy (factura, deudor, canal, destinatario, texto renderizado, regla). Luego 9.2 UI del simulador (botón «Simular ejecución diaria» en `/dashboard/cobranza`), 9.3 vista previa del portal del cliente (iframe/ruta de `/pay/[token]` de la factura elegida), 9.4 datos demo realistas + usuario demo (seed con pagos aprobados en meses pasados para que la gráfica de recuperación tenga historia: `payment_reports` aprobados con `reviewed_at` anteriores y `amount_approved_usd`).
+Fase 10, tarea 1: reescribir `README.md` (raíz) con arquitectura (monorepo `apps/web` Next 16, `apps/api` NestJS 11, `packages/shared`, `supabase/`), diagrama del flujo importar → recordar → pagar → conciliar, guía rápida (`pnpm install`, `pnpm db:start`, `pnpm setup:env`, `pnpm dev`; datos demo con `pnpm db:demo` y usuarios `demo@/viewer@/otro@/presentacion@smartcollections.test`, contraseña `Demo1234!`), variables de entorno y capturas (genera con Playwright desde la org demo y guárdalas en `docs/img/`). Luego 10.2 Docker Compose + `.env.example` documentados (revisar `docker-compose.yml`, `.env.example`), 10.3 e2e del flujo completo importar → recordar → pagar → conciliar (`apps/web/e2e/flow.spec.ts` ya cubre parte: revísalo y completa), 10.4 revisión de seguridad (secretos, RLS, rate limits, validaciones; usa la skill `security-review`), 10.5 guía de despliegue `docs/DEPLOY.md` (Vercel/Railway/Supabase Cloud) y release `v1.0.0` (`gh release create`).
 
 ## Último avance
+
+2026-12-05 — **Fase 9 COMPLETA** (tag `fase-9`): simulador de cobranza. API `POST /dunning/simulate` (dry-run: no marca vencidas, no encola, no envía; `date` opcional ±1 año), UI «Simular ejecución diaria» en `/dashboard/cobranza` con mensajes ya renderizados y vista previa del portal del cliente en un marco de teléfono (iframe de `/pay/[token]`), y datos demo realistas (`pnpm db:demo`: org «Ferretería Industrial El Ávila», 24 deudores, ~110 facturas con 4 meses de pagos aprobados, 267 recordatorios históricos y facturas que hoy disparan cada regla). Verificado: 152 tests api, 73 shared, 137 asserts pgTAP, 40 e2e Playwright, lint, prettier, build.
 
 2026-12-05 — **Fase 8 COMPLETA** (tag `fase-8`): dashboard con datos reales. SQL `security invoker` (`dashboard_summary/aging/recovery/projection`, `caracas_today`), 6 KPIs, gráficas Recharts de antigüedad, proyección semanal (8 semanas) y recuperación mensual con «Ver tabla» accesible, filtros de fecha (presets + rango personalizado, helpers puros en `shared/dashboard.ts`). Verificado: 73 tests shared, 137 asserts pgTAP, 7 e2e nuevos (`00-dashboard.spec.ts`), lint, prettier, build.
 
@@ -26,26 +28,27 @@ Fase 9, tarea 1: modo «dry-run» del motor de cobranza (`apps/api/src/dunning/`
 
 ## Fases
 
-| #   | Fase                                         | Estado    |
-| --- | -------------------------------------------- | --------- |
-| 0   | Descubrimiento y plan                        | COMPLETA  |
-| 1   | Fundaciones del monorepo                     | COMPLETA  |
-| 2   | Base de datos multi-tenant                   | COMPLETA  |
-| 3   | Auth y panel base                            | COMPLETA  |
-| 4   | Importación masiva CSV/Excel                 | COMPLETA  |
-| 5   | Tasa BCV y portal público de pago            | COMPLETA  |
-| 6   | Conciliación y notificaciones en tiempo real | COMPLETA  |
-| 7   | Motor de cobranza y mensajería               | COMPLETA  |
-| 8   | Dashboard financiero                         | COMPLETA  |
-| 9   | Simulador y demo                             | EN CURSO  |
-| 10  | Pulido y entrega                             | PENDIENTE |
+| #   | Fase                                         | Estado   |
+| --- | -------------------------------------------- | -------- |
+| 0   | Descubrimiento y plan                        | COMPLETA |
+| 1   | Fundaciones del monorepo                     | COMPLETA |
+| 2   | Base de datos multi-tenant                   | COMPLETA |
+| 3   | Auth y panel base                            | COMPLETA |
+| 4   | Importación masiva CSV/Excel                 | COMPLETA |
+| 5   | Tasa BCV y portal público de pago            | COMPLETA |
+| 6   | Conciliación y notificaciones en tiempo real | COMPLETA |
+| 7   | Motor de cobranza y mensajería               | COMPLETA |
+| 8   | Dashboard financiero                         | COMPLETA |
+| 9   | Simulador y demo                             | COMPLETA |
+| 10  | Pulido y entrega                             | EN CURSO |
 
 ## Tareas de la fase actual
 
-- [ ] 9.1 Modo dry-run del motor (no envía, devuelve vista previa)
-- [ ] 9.2 UI del simulador con lista de mensajes renderizados
-- [ ] 9.3 Vista previa del portal del cliente desde el simulador
-- [ ] 9.4 Datos demo realistas + usuario demo
+- [ ] 10.1 README con arquitectura, capturas y guía rápida
+- [ ] 10.2 Docker Compose completo y `.env.example` documentados
+- [ ] 10.3 Tests e2e del flujo principal (importar → recordar → pagar → conciliar)
+- [ ] 10.4 Revisión de seguridad (secretos, RLS, rate limits, validaciones)
+- [ ] 10.5 Guía de despliegue y release `v1.0.0`
 
 ## Cómo correr el proyecto
 
@@ -54,13 +57,14 @@ pnpm install
 pnpm lint          # eslint
 pnpm format:check  # prettier
 pnpm --filter @smart-collections/api dev   # API en :4000
-pnpm --filter @smart-collections/api test   # 149 tests
+pnpm --filter @smart-collections/api test   # 152 tests
 pnpm --filter @smart-collections/shared test   # 73 tests
 pnpm --filter @smart-collections/api examples:xlsx   # regenera examples/facturas-excel.xlsx
 pnpm --filter @smart-collections/web dev   # web en :3000
 pnpm dev           # shared build + api y web en paralelo
 pnpm db:start      # Supabase local (API :55321, DB :55322, Studio :55323)
 pnpm db:reset      # aplica migraciones + seed
+pnpm db:demo       # (opcional) carga datos demo realistas: presentacion@smartcollections.test / Demo1234!
 pnpm db:test       # tests pgTAP (RLS, importación, pagos, historial)
 pnpm setup:env     # genera apps/web/.env.local y apps/api/.env desde Supabase local
 pnpm db:types      # regenera apps/web/src/lib/database.types.ts

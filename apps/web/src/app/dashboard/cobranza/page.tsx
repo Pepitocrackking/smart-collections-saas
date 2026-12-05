@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { describeOffset } from "@smart-collections/shared";
+import { DunningSimulator } from "@/components/dunning-simulator";
 import { RunDunningButton } from "@/components/run-dunning-button";
 import { EmptyState, PageHeader, linkButton } from "@/components/ui/misc";
 import { toggleRuleAction } from "@/lib/dunning-actions";
@@ -53,6 +54,8 @@ export default async function DunningPage() {
           )
         }
       />
+
+      {writable && !!rules?.length && <DunningSimulator />}
 
       {!rules?.length ? (
         <EmptyState
