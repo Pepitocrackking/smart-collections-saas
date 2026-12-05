@@ -41,3 +41,4 @@ Se agrega al final; nunca se reescribe el historial. Formato: fecha · decisión
 - 2026-12-05 · **Organización activa = la primera membresía del usuario** (sin selector multi-org por ahora).
 - 2026-12-05 · **Estado efectivo de factura**: una `pending` con fecha pasada se muestra `overdue` en la UI sin esperar al cron (lógica pura en `shared`, testeada).
 - 2026-12-05 · **Tests e2e con Playwright** (`apps/web/e2e`, puerto 3100) contra Supabase local + seed; corren en un job `e2e` de CI. Teléfonos se normalizan a `+58…`/internacional.
+- 2026-12-05 · **Importación: auth del API** · `AuthGuard` valida el JWT con `supabase.auth.getUser(token)` (service role) y toma la org de la primera membresía; la org jamás viene del cliente. Solo owner/admin importan. Parser con `csv-parse` + `exceljs` (no `xlsx`/SheetJS por vulnerabilidades en npm); límites 5 MB, 5000 filas, 50 columnas, solo primera hoja.
