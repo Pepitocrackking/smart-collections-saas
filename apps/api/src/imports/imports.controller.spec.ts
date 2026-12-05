@@ -4,12 +4,19 @@ import request from "supertest";
 import { SupabaseService } from "../supabase/supabase.service";
 import { ImportsModule } from "./imports.module";
 
-function fakeSupabase(role: "owner" | "admin" | "viewer" | null) {
+function fakeSupabase(role: "owner" | "admin" | "viewer" | null, existing: string[] = []) {
   const query = {
     select: () => query,
     eq: () => query,
     order: () => query,
     limit: () => query,
+    in: (_col: string, values: string[]) =>
+      Promise.resolve({
+        data: values
+          .filter((v) => existing.includes(v))
+          .map((invoice_number) => ({ invoice_number })),
+        error: null,
+      }),
     maybeSingle: () =>
       Promise.resolve({ data: role ? { org_id: "org-1", role } : null, error: null }),
   };
@@ -28,9 +35,12 @@ function fakeSupabase(role: "owner" | "admin" | "viewer" | null) {
   };
 }
 
-async function makeApp(role: "owner" | "admin" | "viewer" | null): Promise<INestApplication> {
+async function makeApp(
+  role: "owner" | "admin" | "viewer" | null,
+  existing: string[] = [],
+): Promise<INestApplication> {
   const moduleRef = await Test.createTestingModule({ imports: [ImportsModule] })
-    .useMocker((token) => (token === SupabaseService ? fakeSupabase(role) : undefined))
+    .useMocker((token) => (token === SupabaseService ? fakeSupabase(role, existing) : undefined))
     .compile();
   const app = moduleRef.createNestApplication();
   await app.init();
@@ -109,5 +119,66 @@ describe("POST /imports/preview", () => {
         ["Beta", "F-2", "50"],
       ],
     });
+  });
+});
+
+describe("POST /imports/validate", () => {
+  let app: INestApplication;
+  afterEach(async () => app.close());
+
+  const file = Buffer.from(
+    [
+      "Cliente,Teléfono,Factura,Monto,Vence",
+      "Acme,0412-5550101,F-1,100,31/12/2026",
+      "Beta,0414-5550102,F-2,xx,31/12/2026",
+      "Gamma,0416-5550103,F-3,50,31/12/2026",
+    ].join("\n"),
+  );
+  const mapping = {
+    debtor_name: 0,
+    whatsapp_phone: 1,
+    tax_id: null,
+    email: null,
+    invoice_number: 2,
+    amount_usd: 3,
+    due_date: 4,
+    notes: null,
+  };
+
+  const send = (a: INestApplication, m: unknown, token = "valido") =>
+    request(a.getHttpServer())
+      .post("/imports/validate")
+      .set("Authorization", `Bearer ${token}`)
+      .field("mapping", typeof m === "string" ? m : JSON.stringify(m))
+      .attach("file", file, "f.csv");
+
+  it("devuelve el resumen y las filas con problemas", async () => {
+    app = await makeApp("admin", ["F-3"]);
+    const res = await send(app, mapping).expect(201);
+    expect(res.body.summary).toEqual({
+      total: 3,
+      valid: 1,
+      errors: 1,
+      duplicatesInFile: 0,
+      alreadyExist: 1,
+    });
+    expect(res.body.issues.map((i: { row: number; status: string }) => [i.row, i.status])).toEqual([
+      [3, "error"],
+      [4, "already_exists"],
+    ]);
+  });
+
+  it("400 con mapeo inválido, incompleto o fuera de rango", async () => {
+    app = await makeApp("admin");
+    await send(app, "no-json").expect(400);
+    await send(app, { ...mapping, amount_usd: null }).expect(400);
+    await send(app, { ...mapping, notes: 99 }).expect(400);
+    await send(app, { ...mapping, tax_id: 0 }).expect(400);
+  });
+
+  it("401 sin sesión y 403 para viewer", async () => {
+    app = await makeApp("viewer");
+    await send(app, mapping, "malo").expect(401);
+    await send(app, mapping).expect(403);
   });
 });

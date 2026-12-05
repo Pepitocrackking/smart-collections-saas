@@ -37,6 +37,47 @@ test("importar: sube CSV, autodetecta el mapeo y permite corregirlo", async ({ p
   await expect(page.getByText("Una misma columna está asignada")).toBeVisible();
 });
 
+test("importar: valida filas y reporta errores, duplicados y facturas existentes", async ({
+  page,
+}) => {
+  const csv = [
+    "Cliente;Teléfono;Nº Factura;Monto;Fecha de vencimiento",
+    "Acme C.A.;0412-5550101;N-5001;1.250,50;31/12/2026", // válida
+    "Beta S.A.;0414-5550102;N-5002;abc;2027-01-15", // monto inválido
+    "Acme C.A.;0412-5550101;N-5001;10;31/12/2026", // duplicada de la fila 2
+    "Gamma;0416-5550103;F-0001;50;2027-01-15", // ya existe en el seed del demo
+    "Delta;12;N-5005;30;2027-02-30", // teléfono y fecha inválidos
+  ].join("\n");
+
+  await login(page, "demo@smartcollections.test");
+  await page.goto("/dashboard/importar");
+  await page
+    .getByLabel(/Archivo \(\.csv o \.xlsx/)
+    .setInputFiles({
+      name: "facturas.csv",
+      mimeType: "text/csv",
+      buffer: Buffer.from(csv, "utf8"),
+    });
+  await page.getByRole("button", { name: "Validar datos" }).click();
+
+  const result = page.getByTestId("validation-result");
+  await expect(result.getByText("5 filas leídas")).toBeVisible();
+  await expect(result.locator("dt", { hasText: "Listas para importar" })).toBeVisible();
+  await expect(result.locator("dd").nth(0)).toHaveText("1");
+  await expect(result.locator("dd").nth(1)).toHaveText("2");
+  await expect(result.locator("dd").nth(2)).toHaveText("1");
+  await expect(result.locator("dd").nth(3)).toHaveText("1");
+  await expect(result.getByText("Monto (USD): Monto inválido")).toBeVisible();
+  await expect(result.getByText("igual que la fila 2")).toBeVisible();
+  await expect(result.getByText("Ya existe (se omite)")).toBeVisible();
+  await expect(result.getByText("Teléfono / WhatsApp: Teléfono inválido")).toBeVisible();
+  await expect(result.getByText("Fecha de vencimiento: Fecha inválida")).toBeVisible();
+
+  // Cambiar el mapeo invalida el resultado anterior
+  await page.getByLabel("Notas").selectOption("0");
+  await expect(page.getByTestId("validation-result")).toHaveCount(0);
+});
+
 test("importar: rechaza formatos no soportados y archivos vacíos", async ({ page }) => {
   await login(page, "demo@smartcollections.test");
   await page.goto("/dashboard/importar");

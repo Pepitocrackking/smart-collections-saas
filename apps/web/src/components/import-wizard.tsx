@@ -10,6 +10,8 @@ import {
   type ColumnMapping,
   type ImportFieldKey,
   type ImportPreviewResponse,
+  type ImportRowReport,
+  type ImportValidationResponse,
 } from "@smart-collections/shared";
 import { Card } from "@/components/ui/misc";
 
@@ -20,11 +22,16 @@ export function ImportWizard() {
   const [mapping, setMapping] = useState<ColumnMapping | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [file, setFile] = useState<File | null>(null);
+  const [validation, setValidation] = useState<ImportValidationResponse | null>(null);
+  const [validating, setValidating] = useState(false);
 
   async function onFile(file: File | undefined) {
     setError(null);
     setPreview(null);
     setMapping(null);
+    setValidation(null);
+    setFile(null);
     if (!file) return;
     if (!/\.(csv|xlsx)$/i.test(file.name)) {
       setError("Formato no soportado: sube un archivo .csv o .xlsx.");
@@ -44,6 +51,7 @@ export function ImportWizard() {
         setError(data.message ?? "No se pudo leer el archivo.");
         return;
       }
+      setFile(file);
       setPreview(data);
       setMapping(autoDetectMapping(data.headers));
     } catch {
@@ -53,12 +61,36 @@ export function ImportWizard() {
     }
   }
 
+  const fieldLabels = useMemo(
+    () => Object.fromEntries(IMPORT_FIELDS.map((f) => [f.key, f.label])) as Record<string, string>,
+    [],
+  );
   const missing = useMemo(() => (mapping ? missingRequiredFields(mapping) : []), [mapping]);
   const duplicated = mapping ? hasDuplicateColumns(mapping) : false;
   const ready = !!mapping && missing.length === 0 && !duplicated;
 
   function setField(key: ImportFieldKey, value: string) {
+    setValidation(null);
     setMapping((m) => (m ? { ...m, [key]: value === "" ? null : Number(value) } : m));
+  }
+
+  async function onValidate() {
+    if (!file || !mapping || !ready) return;
+    setError(null);
+    setValidating(true);
+    try {
+      const body = new FormData();
+      body.append("file", file);
+      body.append("mapping", JSON.stringify(mapping));
+      const res = await fetch("/api/imports/validate", { method: "POST", body });
+      const data = (await res.json()) as ImportValidationResponse & { message?: string };
+      if (!res.ok) setError(data.message ?? "No se pudo validar el archivo.");
+      else setValidation(data);
+    } catch {
+      setError("No se pudo validar el archivo. Inténtalo de nuevo.");
+    } finally {
+      setValidating(false);
+    }
   }
 
   return (
@@ -140,10 +172,11 @@ export function ImportWizard() {
           <div className="flex items-center gap-3">
             <button
               type="button"
-              disabled={!ready}
+              disabled={!ready || validating}
+              onClick={() => void onValidate()}
               className="rounded-md bg-indigo-600 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-indigo-700 disabled:opacity-60"
             >
-              Validar datos
+              {validating ? "Validando…" : "Validar datos"}
             </button>
             {ready ? (
               <span className="text-sm text-emerald-700">Mapeo completo.</span>
@@ -151,6 +184,8 @@ export function ImportWizard() {
               <span className="text-sm text-slate-500">Completa el mapeo para continuar.</span>
             )}
           </div>
+
+          {validation && <ValidationResult result={validation} fieldLabels={fieldLabels} />}
         </>
       )}
     </div>
@@ -201,5 +236,78 @@ function PreviewTable({
         ))}
       </tbody>
     </table>
+  );
+}
+
+const STATUS_TEXT: Record<ImportRowReport["status"], string> = {
+  valid: "Válida",
+  error: "Con errores",
+  duplicate_in_file: "Duplicada en el archivo",
+  already_exists: "Ya existe (se omite)",
+};
+
+function ValidationResult({
+  result,
+  fieldLabels,
+}: {
+  result: ImportValidationResponse;
+  fieldLabels: Record<string, string>;
+}) {
+  const { summary, issues } = result;
+  const stats = [
+    { label: "Listas para importar", value: summary.valid, cls: "text-emerald-700" },
+    { label: "Con errores", value: summary.errors, cls: "text-red-700" },
+    { label: "Duplicadas en el archivo", value: summary.duplicatesInFile, cls: "text-amber-700" },
+    { label: "Ya existen", value: summary.alreadyExist, cls: "text-amber-700" },
+  ];
+  return (
+    <Card data-testid="validation-result">
+      <h2 className="font-semibold">Resultado de la validación</h2>
+      <dl className="mt-3 grid grid-cols-2 gap-4 sm:grid-cols-4">
+        {stats.map((s) => (
+          <div key={s.label}>
+            <dd className={`text-2xl font-bold ${s.cls}`}>{s.value.toLocaleString("es")}</dd>
+            <dt className="text-xs text-slate-600">{s.label}</dt>
+          </div>
+        ))}
+      </dl>
+      <p className="mt-3 text-sm text-slate-600">
+        {summary.total.toLocaleString("es")} filas leídas. Las filas con errores, duplicadas o ya
+        existentes no se importarán; puedes corregir el archivo y volver a subirlo.
+      </p>
+      {issues.length > 0 && (
+        <div className="mt-4 overflow-x-auto">
+          <table className="w-full text-left text-sm">
+            <thead>
+              <tr className="border-b border-slate-200 text-slate-500">
+                <th className="px-3 py-2 font-medium">Fila</th>
+                <th className="px-3 py-2 font-medium">Factura</th>
+                <th className="px-3 py-2 font-medium">Deudor</th>
+                <th className="px-3 py-2 font-medium">Problema</th>
+              </tr>
+            </thead>
+            <tbody>
+              {issues.map((i) => (
+                <tr key={i.row} className="border-b border-slate-100 align-top">
+                  <td className="px-3 py-2">{i.row}</td>
+                  <td className="px-3 py-2">{i.invoice_number || "—"}</td>
+                  <td className="px-3 py-2">{i.debtor_name || "—"}</td>
+                  <td className="px-3 py-2">
+                    <span className="font-medium">{STATUS_TEXT[i.status]}</span>
+                    {i.status === "duplicate_in_file" &&
+                      ` (igual que la fila ${i.duplicate_of_row})`}
+                    {i.errors?.map((e) => (
+                      <span key={e.field} className="block text-red-700">
+                        {fieldLabels[e.field] ?? e.field}: {e.message}
+                      </span>
+                    ))}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </Card>
   );
 }
