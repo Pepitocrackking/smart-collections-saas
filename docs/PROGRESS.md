@@ -4,11 +4,11 @@
 
 **Repo:** https://github.com/Pepitocrackking/smart-collections-saas · **Rama:** main
 **Fase actual:** 7 — Motor de cobranza y mensajería
-**Tarea actual:** 7.2 — Motor puro de evaluación · estado: PENDIENTE
+**Tarea actual:** 7.5 — Cola con reintentos y message_logs · estado: PENDIENTE
 
 ## Siguiente paso (concreto)
 
-Fase 7, tarea 2: motor puro de evaluación en `apps/api/src/dunning/dunning-engine.ts` (sin BD ni red; testeado con jest en `dunning-engine.spec.ts`). Entrada: facturas candidatas (estado `pending`/`overdue`; saltar `paid` e `in_review`), deudor (`whatsapp_phone`, `email`), reglas activas, `message_logs` previos `(invoice_id, rule_id)`, `today` (YYYY-MM-DD, día de Caracas — `caracasToday` de `apps/api/src/exchange-rates/bcv-client.ts`) y tasa Bs. Salida: lista de `PlannedMessage` (factura, regla, canal, destinatario, cuerpo ya renderizado con `renderTemplate`/`DUNNING_VARIABLES` de `packages/shared/src/dunning.ts`, `skipped` con motivo: sin correo/teléfono, ya enviado, superada por otra regla). Semántica: `daysPastDue(due, today)` de shared; una regla aplica si `daysPastDue >= days_offset` y `daysPastDue - days_offset <= 2` (ventana de recuperación si el cron no corrió) y **solo la regla elegible de mayor `days_offset` por (factura, canal)** (las anteriores quedan superadas); nunca duplica (ya existe log para (factura, regla)); las reglas con `notify_manager` van al contacto del gerente, no al deudor. Link = `${APP_URL}/pay/${public_token}`. Luego 7.3 (interfaz `MessageProvider` + `SimulatedProvider`), 7.4 (Evolution API v2 + Resend), 7.5 (cola con reintentos: migración con `next_attempt_at`, `subject`, `claim_queued_messages` con `FOR UPDATE SKIP LOCKED`), 7.6 (alerta al gerente: columnas `manager_email`/`manager_phone` en `organizations` + ajustes), 7.7 (webhook firmado HMAC + `workflows/n8n-collection.json`) y 7.8 (cron configurable `DUNNING_CRON` con `SchedulerRegistry`, marcar vencidas, `POST /dunning/run` con AuthGuard y `POST /dunning/run-all` con `CRON_SECRET`).
+Fase 7, tarea 5: cola con reintentos sobre `message_logs`. Ya hay en `apps/api/src`: `dunning/dunning-engine.ts` (`evaluateDunning` → `PlannedMessage[]`), `messaging/` (`MessageProvider`, `SimulatedProvider`, `EvolutionApiProvider`, `ResendProvider`, `WebhookProvider`, `MessagingService.providerFor(channel)`). Falta: (1) migración `20261205000009_message_queue.sql`: columnas en `message_logs` (`subject text`, `next_attempt_at timestamptz not null default now()`, `is_manager_alert boolean default false`, `provider_message_id text`) y función `claim_queued_messages(p_limit int)` con `FOR UPDATE SKIP LOCKED` que reserva filas `queued` con `next_attempt_at <= now()` (adelanta `next_attempt_at` 5 min como lease) — ejecutable solo por service_role; pgTAP en `supabase/tests/database/queue.test.sql` (el índice único `(invoice_id, rule_id)` ya evita duplicados: `insert … on conflict do nothing`); (2) `apps/api/src/dunning/dunning.service.ts`: `plan(orgId)` carga reglas activas/facturas `pending|overdue`/deudores/tasa (`ExchangeRatesService.getCurrent`)/gerente → `evaluateDunning` → inserta `queued`; `processQueue()` reclama lotes y envía con `MessagingService`; éxito → `sent` (o `simulated`), fallo reintentable → `attempts+1` y `next_attempt_at = now + backoff` (1, 5, 30 min; máx. 4 intentos → `failed`), fallo definitivo → `failed`; al enviar al deudor actualiza `invoices.reminders_sent_count/last_reminder_at`; (3) backoff puro y testeado. Luego 7.6 (columnas `manager_email`/`manager_phone` en `organizations` + ajustes en el formulario de configuración), 7.7 (`workflows/n8n-collection.json`) y 7.8 (cron `DUNNING_CRON` con `SchedulerRegistry`, marcar vencidas, `POST /dunning/run` con AuthGuard y `POST /dunning/run-all` con `CRON_SECRET`, UI «Ejecutar ahora» + historial de envíos en `/dashboard/cobranza`).
 
 ## Último avance
 
@@ -39,12 +39,12 @@ Fase 7, tarea 2: motor puro de evaluación en `apps/api/src/dunning/dunning-engi
 ## Tareas de la fase actual
 
 - [x] 7.1 CRUD de reglas escalonadas (`dunning_rules`: −3, 0, +3, +7 días, canal, plantilla)
-- [ ] 7.2 Motor puro de evaluación (testeado): qué regla aplica a cada factura hoy, sin duplicar envíos
-- [ ] 7.3 Interfaz de proveedores + `SimulatedProvider`
-- [ ] 7.4 `EvolutionApiProvider` (WhatsApp) y `ResendProvider` (email)
+- [x] 7.2 Motor puro de evaluación (testeado): qué regla aplica a cada factura hoy, sin duplicar envíos
+- [x] 7.3 Interfaz de proveedores + `SimulatedProvider`
+- [x] 7.4 `EvolutionApiProvider` (WhatsApp) y `ResendProvider` (email)
 - [ ] 7.5 Cola con reintentos/backoff + `message_logs`
 - [ ] 7.6 Plantillas con variables y alerta al gerente
-- [ ] 7.7 Adaptador opcional por webhook firmado + `workflows/n8n-collection.json`
+- [ ] 7.7 Adaptador opcional por webhook firmado + `workflows/n8n-collection.json` (hecho: `WebhookProvider` firmado + guard SSRF; falta el JSON de n8n)
 - [ ] 7.8 Cron `@nestjs/schedule` diario + endpoint manual de ejecución
 
 ## Cómo correr el proyecto
