@@ -4,15 +4,15 @@
 
 **Repo:** https://github.com/Pepitocrackking/smart-collections-saas · **Rama:** main
 **Fase actual:** 1 — Fundaciones del monorepo
-**Tarea actual:** 1.2 — apps/api: NestJS + schedule + /health · estado: PENDIENTE
+**Tarea actual:** 1.3 — apps/web: Next.js + Tailwind + página base · estado: PENDIENTE
 
 ## Siguiente paso (concreto)
 
-Tarea 1.2: crear `apps/api` (NestJS + `@nestjs/schedule`, puerto `API_PORT`=4000, CORS a `WEB_ORIGIN`) con endpoint `GET /health`, scripts `build`/`test`/`typecheck`, un test del health, y que extienda `tsconfig.base.json`. Ojo: pnpm 12 puede pedir aprobar scripts de build (`pnpm approve-builds`) y Nest usa CommonJS (ajustar `module`/`moduleResolution` en su tsconfig).
+Tarea 1.3: crear `apps/web` (Next.js App Router + TypeScript + Tailwind, puerto 3000, UI en español) con página base que consulte `NEXT_PUBLIC_API_URL/health`. Scripts `build`/`typecheck`/`lint`. Extender `tsconfig.base.json` solo donde Next lo permita.
 
 ## Último avance
 
-2026-12-05 — Tarea 1.1 hecha: workspace pnpm, tsconfig.base, eslint (flat) + prettier, editorconfig, `.env.example`. `pnpm lint` y `pnpm format:check` pasan.
+2026-12-05 — Tarea 1.2 hecha: `apps/api` con NestJS 11 + schedule + `GET /health`; typecheck, test, build y arranque real verificados.
 
 ## Fases
 
@@ -33,7 +33,7 @@ Tarea 1.2: crear `apps/api` (NestJS + `@nestjs/schedule`, puerto `API_PORT`=4000
 ## Tareas de la fase actual
 
 - [x] 1.1 Workspace pnpm, tsconfig base, eslint/prettier, .gitignore, .env.example
-- [ ] 1.2 apps/api: NestJS + schedule + /health
+- [x] 1.2 apps/api: NestJS + schedule + /health
 - [ ] 1.3 apps/web: Next.js + Tailwind + página base
 - [ ] 1.4 packages/shared: tipos y zod
 - [ ] 1.5 supabase init + docker-compose + scripts raíz
@@ -45,6 +45,8 @@ Tarea 1.2: crear `apps/api` (NestJS + `@nestjs/schedule`, puerto `API_PORT`=4000
 pnpm install
 pnpm lint          # eslint
 pnpm format:check  # prettier
+pnpm --filter @smart-collections/api dev   # API en :4000
+pnpm --filter @smart-collections/api test
 ```
 
 (se amplía en la Fase 1)

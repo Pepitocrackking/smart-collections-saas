@@ -25,3 +25,8 @@ Se agrega al final; nunca se reescribe el historial. Formato: fecha · decisión
 - Webhooks firmados con HMAC-SHA256 (`X-Signature`) usando `organizations.webhook_secret`.
 - Los secretos nunca se commitean: solo `.env.example`.
 - Tests: Vitest/Jest en unidad; pruebas de RLS contra Supabase local.
+
+## Decisiones técnicas durante la ejecución
+
+- 2026-12-05 · **NestJS 11 (CommonJS) + Jest 29**, no NestJS 12 · Nest 12 es solo ESM y rompe Jest/ts-jest con CommonJS. Se revisa al migrar a ESM.
+- 2026-12-05 · `.gitattributes` con `eol=lf` · evita que prettier falle por CRLF en Windows.
