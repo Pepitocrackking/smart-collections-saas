@@ -51,13 +51,11 @@ test("importar: valida filas y reporta errores, duplicados y facturas existentes
 
   await login(page, "demo@smartcollections.test");
   await page.goto("/dashboard/importar");
-  await page
-    .getByLabel(/Archivo \(\.csv o \.xlsx/)
-    .setInputFiles({
-      name: "facturas.csv",
-      mimeType: "text/csv",
-      buffer: Buffer.from(csv, "utf8"),
-    });
+  await page.getByLabel(/Archivo \(\.csv o \.xlsx/).setInputFiles({
+    name: "facturas.csv",
+    mimeType: "text/csv",
+    buffer: Buffer.from(csv, "utf8"),
+  });
   await page.getByRole("button", { name: "Validar datos" }).click();
 
   const result = page.getByTestId("validation-result");
