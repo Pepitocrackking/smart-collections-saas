@@ -1,0 +1,1 @@
+-- Datos de demo: se completa en la Fase 2 (tarea 2.5).

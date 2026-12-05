@@ -5,7 +5,8 @@ export const dynamic = "force-dynamic";
 type ApiStatus = { ok: boolean; detail: string };
 
 async function checkApi(): Promise<ApiStatus> {
-  const url = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000";
+  const url =
+    process.env.API_INTERNAL_URL ?? process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000";
   try {
     const res = await fetch(`${url}/health`, {
       cache: "no-store",

@@ -31,3 +31,5 @@ Se agrega al final; nunca se reescribe el historial. Formato: fecha · decisión
 - 2026-12-05 · **NestJS 11 (CommonJS) + Jest 29**, no NestJS 12 · Nest 12 es solo ESM y rompe Jest/ts-jest con CommonJS. Se revisa al migrar a ESM.
 - 2026-12-05 · `.gitattributes` con `eol=lf` · evita que prettier falle por CRLF en Windows.
 - 2026-12-05 · **Next.js 16 + React 19 + Tailwind 4** (config por `@import "tailwindcss"` y `@tailwindcss/postcss`) · versiones estables actuales; ESLint lo ejecuta la config raíz, no `next lint`.
+- 2026-12-05 · **Puertos de Supabase local en 553xx** (API 55321, DB 55322, Studio 55323, Mailpit 55324) y `project_id: smart-collections` · el usuario tiene otro stack Supabase (`erp-web-bridge`) usando 543xx; así conviven sin detener el otro proyecto.
+- 2026-12-05 · **Dockerfile único** para api y web (`--build-arg APP`), `docker-compose.yml` solo con web+api; Supabase va con su CLI. En compose el SSR de web llega a la API por `API_INTERNAL_URL=http://api:4000`.
