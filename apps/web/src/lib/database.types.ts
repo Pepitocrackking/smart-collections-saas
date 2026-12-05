@@ -414,6 +414,7 @@ export type Database = {
     };
     Functions: {
       has_org_role: { Args: { p_org: string; p_roles: string[] }; Returns: boolean };
+      import_invoices: { Args: { p_org: string; p_rows: Json }; Returns: Json };
       is_org_member: { Args: { p_org: string }; Returns: boolean };
       try_uuid: { Args: { p_text: string }; Returns: string };
     };

@@ -11,9 +11,11 @@ import {
   type ImportFieldKey,
   type ImportPreviewResponse,
   type ImportRowReport,
+  type ImportRunResponse,
   type ImportValidationResponse,
 } from "@smart-collections/shared";
-import { Card } from "@/components/ui/misc";
+import Link from "next/link";
+import { Card, linkButton, linkButtonSecondary } from "@/components/ui/misc";
 
 const MAX_MB = IMPORT_LIMITS.maxFileBytes / 1024 / 1024;
 
@@ -25,9 +27,21 @@ export function ImportWizard() {
   const [file, setFile] = useState<File | null>(null);
   const [validation, setValidation] = useState<ImportValidationResponse | null>(null);
   const [validating, setValidating] = useState(false);
+  const [importing, setImporting] = useState(false);
+  const [done, setDone] = useState<ImportRunResponse | null>(null);
+
+  function reset() {
+    setPreview(null);
+    setMapping(null);
+    setValidation(null);
+    setFile(null);
+    setDone(null);
+    setError(null);
+  }
 
   async function onFile(file: File | undefined) {
     setError(null);
+    setDone(null);
     setPreview(null);
     setMapping(null);
     setValidation(null);
@@ -74,6 +88,25 @@ export function ImportWizard() {
     setMapping((m) => (m ? { ...m, [key]: value === "" ? null : Number(value) } : m));
   }
 
+  async function onImport() {
+    if (!file || !mapping || !ready) return;
+    setError(null);
+    setImporting(true);
+    try {
+      const body = new FormData();
+      body.append("file", file);
+      body.append("mapping", JSON.stringify(mapping));
+      const res = await fetch("/api/imports/run", { method: "POST", body });
+      const data = (await res.json()) as ImportRunResponse & { message?: string };
+      if (!res.ok) setError(data.message ?? "No se pudo importar el archivo.");
+      else setDone(data);
+    } catch {
+      setError("No se pudo importar el archivo. Inténtalo de nuevo.");
+    } finally {
+      setImporting(false);
+    }
+  }
+
   async function onValidate() {
     if (!file || !mapping || !ready) return;
     setError(null);
@@ -92,6 +125,8 @@ export function ImportWizard() {
       setValidating(false);
     }
   }
+
+  if (done) return <RunResult result={done} fieldLabels={fieldLabels} onReset={reset} />;
 
   return (
     <div className="flex flex-col gap-6">
@@ -185,7 +220,32 @@ export function ImportWizard() {
             )}
           </div>
 
-          {validation && <ValidationResult result={validation} fieldLabels={fieldLabels} />}
+          {validation && (
+            <>
+              <ValidationResult result={validation} fieldLabels={fieldLabels} />
+              {validation.summary.valid > 0 ? (
+                <div className="flex items-center gap-3">
+                  <button
+                    type="button"
+                    disabled={importing}
+                    onClick={() => void onImport()}
+                    className="rounded-md bg-emerald-600 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-emerald-700 disabled:opacity-60"
+                  >
+                    {importing
+                      ? "Importando…"
+                      : `Importar ${validation.summary.valid.toLocaleString("es")} facturas`}
+                  </button>
+                  <span className="text-sm text-slate-500">
+                    Se importa todo o nada: si algo falla, no se guarda ninguna fila.
+                  </span>
+                </div>
+              ) : (
+                <p className="text-sm text-amber-700">
+                  No hay filas válidas para importar. Corrige el archivo y vuelve a subirlo.
+                </p>
+              )}
+            </>
+          )}
         </>
       )}
     </div>
@@ -275,39 +335,99 @@ function ValidationResult({
         {summary.total.toLocaleString("es")} filas leídas. Las filas con errores, duplicadas o ya
         existentes no se importarán; puedes corregir el archivo y volver a subirlo.
       </p>
-      {issues.length > 0 && (
-        <div className="mt-4 overflow-x-auto">
-          <table className="w-full text-left text-sm">
-            <thead>
-              <tr className="border-b border-slate-200 text-slate-500">
-                <th className="px-3 py-2 font-medium">Fila</th>
-                <th className="px-3 py-2 font-medium">Factura</th>
-                <th className="px-3 py-2 font-medium">Deudor</th>
-                <th className="px-3 py-2 font-medium">Problema</th>
-              </tr>
-            </thead>
-            <tbody>
-              {issues.map((i) => (
-                <tr key={i.row} className="border-b border-slate-100 align-top">
-                  <td className="px-3 py-2">{i.row}</td>
-                  <td className="px-3 py-2">{i.invoice_number || "—"}</td>
-                  <td className="px-3 py-2">{i.debtor_name || "—"}</td>
-                  <td className="px-3 py-2">
-                    <span className="font-medium">{STATUS_TEXT[i.status]}</span>
-                    {i.status === "duplicate_in_file" &&
-                      ` (igual que la fila ${i.duplicate_of_row})`}
-                    {i.errors?.map((e) => (
-                      <span key={e.field} className="block text-red-700">
-                        {fieldLabels[e.field] ?? e.field}: {e.message}
-                      </span>
-                    ))}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+      <IssuesTable issues={issues} fieldLabels={fieldLabels} />
+    </Card>
+  );
+}
+
+function IssuesTable({
+  issues,
+  fieldLabels,
+}: {
+  issues: ImportRowReport[];
+  fieldLabels: Record<string, string>;
+}) {
+  if (issues.length === 0) return null;
+  return (
+    <div className="mt-4 overflow-x-auto">
+      <table className="w-full text-left text-sm">
+        <thead>
+          <tr className="border-b border-slate-200 text-slate-500">
+            <th className="px-3 py-2 font-medium">Fila</th>
+            <th className="px-3 py-2 font-medium">Factura</th>
+            <th className="px-3 py-2 font-medium">Deudor</th>
+            <th className="px-3 py-2 font-medium">Problema</th>
+          </tr>
+        </thead>
+        <tbody>
+          {issues.map((i) => (
+            <tr key={i.row} className="border-b border-slate-100 align-top">
+              <td className="px-3 py-2">{i.row}</td>
+              <td className="px-3 py-2">{i.invoice_number || "—"}</td>
+              <td className="px-3 py-2">{i.debtor_name || "—"}</td>
+              <td className="px-3 py-2">
+                <span className="font-medium">{STATUS_TEXT[i.status]}</span>
+                {i.status === "duplicate_in_file" && ` (igual que la fila ${i.duplicate_of_row})`}
+                {i.errors?.map((e) => (
+                  <span key={e.field} className="block text-red-700">
+                    {fieldLabels[e.field] ?? e.field}: {e.message}
+                  </span>
+                ))}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function RunResult({
+  result,
+  fieldLabels,
+  onReset,
+}: {
+  result: ImportRunResponse;
+  fieldLabels: Record<string, string>;
+  onReset: () => void;
+}) {
+  const { created, skipped, issues } = result;
+  const omitted = skipped.errors + skipped.duplicatesInFile + skipped.alreadyExist;
+  return (
+    <Card data-testid="run-result">
+      <h2 className="text-lg font-semibold text-emerald-700">Importación completada</h2>
+      <dl className="mt-3 grid grid-cols-2 gap-4 sm:grid-cols-4">
+        {[
+          { label: "Facturas creadas", value: created.invoices, cls: "text-emerald-700" },
+          { label: "Deudores nuevos", value: created.debtorsCreated, cls: "text-slate-800" },
+          { label: "Deudores reutilizados", value: created.debtorsReused, cls: "text-slate-800" },
+          {
+            label: "Filas omitidas",
+            value: omitted,
+            cls: omitted ? "text-amber-700" : "text-slate-800",
+          },
+        ].map((s) => (
+          <div key={s.label}>
+            <dd className={`text-2xl font-bold ${s.cls}`}>{s.value.toLocaleString("es")}</dd>
+            <dt className="text-xs text-slate-600">{s.label}</dt>
+          </div>
+        ))}
+      </dl>
+      {omitted > 0 && (
+        <p className="mt-3 text-sm text-slate-600">
+          Omitidas: {skipped.errors} con errores, {skipped.duplicatesInFile} duplicadas en el
+          archivo y {skipped.alreadyExist} que ya existían.
+        </p>
       )}
+      <IssuesTable issues={issues} fieldLabels={fieldLabels} />
+      <div className="mt-5 flex gap-3">
+        <Link href="/dashboard/facturas" className={linkButton}>
+          Ver facturas
+        </Link>
+        <button type="button" onClick={onReset} className={linkButtonSecondary}>
+          Importar otro archivo
+        </button>
+      </div>
     </Card>
   );
 }

@@ -4,16 +4,16 @@
 
 **Repo:** https://github.com/Pepitocrackking/smart-collections-saas · **Rama:** main
 **Fase actual:** 4 — Importación masiva CSV/Excel
-**Tarea actual:** 4.4 — Importación transaccional y resumen · estado: PENDIENTE
+**Tarea actual:** 4.5 — Archivos de ejemplo + tests · estado: PENDIENTE
 
 ## Siguiente paso (concreto)
 
-Fase 4, tarea 4.4: `POST /imports/run` en el API (misma entrada que `/imports/validate`: `file` + `mapping`). Re-valida en servidor con `ImportsService.validate()` (devuelve `valid: ValidatedRow[]` con `data: ImportRowData`) — nunca confíes en una validación previa del cliente. Importación **transaccional**: crear una función SQL `import_invoices(p_org uuid, p_rows jsonb)` (migración nueva `supabase/migrations/2026120500000X_import_invoices.sql`, `security definer`, solo ejecutable por service role) que en una sola transacción hace upsert de deudores (clave: `tax_id` si viene, si no `whatsapp_phone`+`name` dentro de la org; ojo al índice único `debtors_org_tax_id_uidx`) e inserta las facturas (`unique (org_id, invoice_number)`), y devuelve conteos (deudores creados/reutilizados, facturas creadas). Llamarla con `supabase.admin.rpc(...)` en lotes razonables (o una sola llamada ≤5000 filas). Respuesta: `ImportRunResponse` en shared = `{ created, debtorsCreated, debtorsReused, skipped: {errors, duplicatesInFile, alreadyExist}, issues }`. Web: botón "Importar N facturas" tras validar (route handler `app/api/imports/run/route.ts` + `forwardToApi`), pantalla de resumen con enlace a `/dashboard/facturas`; e2e que importa un CSV y verifica que aparecen las facturas. Test pgTAP/SQL de la función si es viable. Probar rol viewer → 403 y que la org nunca viene del cliente.
+Fase 4, tarea 4.5 (última): crear `examples/` con archivos de ejemplo reales para probar la importación: `examples/saint-facturas.csv` (estilo Saint: `;` como separador, fechas DD/MM/AAAA, montos `1.234,56`), `examples/odoo-facturas.csv` (cabeceras en inglés, fechas ISO) y `examples/facturas.xlsx` (generado con `exceljs`; script `scripts/gen-example-xlsx.mjs` o similar), cada uno con algunas filas inválidas/duplicadas a propósito. Añadir tests que los usen: en api (`apps/api/src/imports/examples.spec.ts`: parsear cada archivo, `autoDetectMapping` debe resolver los 5 obligatorios y `validateTable` debe dar los conteos esperados) y un e2e que suba uno de ellos. Documentar en un `examples/README.md` cómo usarlos. Luego **cierre de Fase 4**: verificar criterio de PLAN.md (subir archivo de ejemplo → deudores+facturas con reporte de errores por fila), build + lint + format + tests (shared, api, db:test, e2e), marcar fase COMPLETA, tag `fase-4`, y dejar como siguiente paso la Fase 5 / tarea 1 (servicio de tasa BCV).
 
 ## Último avance
 
-2026-12-05 — Tarea 4.3 HECHA: validación fila a fila. `shared/import-rows.ts` (`parseAmount` 1.234,56/1,234.56, `parseFlexibleDate` ISO/DD-MM-AAAA/serial Excel, `normalizeImportRow` con todos los errores por campo, `applyMapping`, `columnMappingSchema`); API `POST /imports/validate` (`import-validation.ts` puro + `ImportsService` consulta existentes por org); web: botón "Validar datos" → resumen + tabla de problemas por fila. 52 tests shared, 22 api, 12 e2e en verde.
-2026-12-05 — Tarea 4.2 HECHA (página de importación, vista previa y mapeo). 4.1 HECHA (parser + preview).
+2026-12-05 — Tarea 4.4 HECHA: importación transaccional. Migración `20261205000005_import_invoices.sql` (función `import_invoices(p_org, p_rows)` security definer, solo service_role; reutiliza deudores por RIF o nombre+teléfono, omite facturas existentes, todo-o-nada), `POST /imports/run` (re-valida en servidor, org del guard), web: botón "Importar N facturas" + pantalla de resumen. 14 asserts pgTAP nuevos (`import.test.sql`), 26 tests api, 13 e2e en verde.
+2026-12-05 — Tareas 4.1 a 4.3 HECHAS (parser, mapeo en UI, validación fila a fila).
 
 ## Fases
 
@@ -36,7 +36,7 @@ Fase 4, tarea 4.4: `POST /imports/run` en el API (misma entrada que `/imports/va
 - [x] 4.1 Parser CSV/XLSX en el API (con límites de tamaño)
 - [x] 4.2 Mapeo de columnas en UI + vista previa
 - [x] 4.3 Validación fila a fila, deduplicación por número de factura
-- [ ] 4.4 Importación transaccional y resumen (creadas / omitidas / con error)
+- [x] 4.4 Importación transaccional y resumen (creadas / omitidas / con error)
 - [ ] 4.5 Archivos de ejemplo + tests
 
 ## Cómo correr el proyecto

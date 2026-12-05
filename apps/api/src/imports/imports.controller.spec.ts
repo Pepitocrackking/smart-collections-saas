@@ -4,6 +4,8 @@ import request from "supertest";
 import { SupabaseService } from "../supabase/supabase.service";
 import { ImportsModule } from "./imports.module";
 
+const rpcMock = jest.fn();
+
 function fakeSupabase(role: "owner" | "admin" | "viewer" | null, existing: string[] = []) {
   const query = {
     select: () => query,
@@ -31,6 +33,7 @@ function fakeSupabase(role: "owner" | "admin" | "viewer" | null, existing: strin
           ),
       },
       from: () => query,
+      rpc: rpcMock,
     },
   };
 }
@@ -180,5 +183,85 @@ describe("POST /imports/validate", () => {
     app = await makeApp("viewer");
     await send(app, mapping, "malo").expect(401);
     await send(app, mapping).expect(403);
+  });
+});
+
+describe("POST /imports/run", () => {
+  let app: INestApplication;
+  beforeEach(() => rpcMock.mockReset());
+  afterEach(async () => app.close());
+
+  const csv = Buffer.from(
+    [
+      "Cliente,Teléfono,Factura,Monto,Vence",
+      "Acme,0412-5550101,F-1,100,31/12/2026",
+      "Beta,0414-5550102,F-2,xx,31/12/2026",
+      "Gamma,0416-5550103,F-3,50,31/12/2026",
+      "Gamma,0416-5550103,F-3,50,31/12/2026",
+    ].join("\n"),
+  );
+  const mapping = {
+    debtor_name: 0,
+    whatsapp_phone: 1,
+    tax_id: null,
+    email: null,
+    invoice_number: 2,
+    amount_usd: 3,
+    due_date: 4,
+    notes: null,
+  };
+  const send = (a: INestApplication, extra?: Record<string, string>) => {
+    const req = request(a.getHttpServer())
+      .post("/imports/run")
+      .set("Authorization", "Bearer valido")
+      .field("mapping", JSON.stringify(mapping));
+    for (const [k, v] of Object.entries(extra ?? {})) req.field(k, v);
+    return req.attach("file", csv, "f.csv");
+  };
+
+  it("importa solo las filas válidas, con la org del guard, y resume lo omitido", async () => {
+    rpcMock.mockResolvedValue({
+      data: { invoices_created: 1, invoices_skipped: 0, debtors_created: 1, debtors_reused: 0 },
+      error: null,
+    });
+    app = await makeApp("owner", ["F-3"]);
+    // un cliente malicioso intenta fijar la organización: se ignora
+    const res = await send(app, { org_id: "otra-org" }).expect(201);
+
+    expect(rpcMock).toHaveBeenCalledTimes(1);
+    expect(rpcMock).toHaveBeenCalledWith("import_invoices", {
+      p_org: "org-1",
+      p_rows: [
+        {
+          debtor_name: "Acme",
+          whatsapp_phone: "+584125550101",
+          invoice_number: "F-1",
+          amount_usd: 100,
+          due_date: "2026-12-31",
+        },
+      ],
+    });
+    expect(res.body.created).toEqual({ invoices: 1, debtorsCreated: 1, debtorsReused: 0 });
+    expect(res.body.skipped).toEqual({ errors: 1, duplicatesInFile: 1, alreadyExist: 1 });
+  });
+
+  it("no llama a la BD si no hay filas válidas", async () => {
+    app = await makeApp("admin", ["F-1", "F-3"]);
+    const res = await send(app).expect(201);
+    expect(rpcMock).not.toHaveBeenCalled();
+    expect(res.body.created.invoices).toBe(0);
+  });
+
+  it("500 sin guardar nada si falla la transacción", async () => {
+    rpcMock.mockResolvedValue({ data: null, error: { message: "boom" } });
+    app = await makeApp("owner");
+    const res = await send(app).expect(500);
+    expect(res.body.message).toContain("no se guardó nada");
+  });
+
+  it("403 para viewer y sin llamar a la BD", async () => {
+    app = await makeApp("viewer");
+    await send(app).expect(403);
+    expect(rpcMock).not.toHaveBeenCalled();
   });
 });

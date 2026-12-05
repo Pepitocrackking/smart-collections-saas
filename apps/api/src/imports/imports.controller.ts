@@ -15,6 +15,7 @@ import {
   columnMappingSchema,
   type ColumnMapping,
   type ImportPreviewResponse,
+  type ImportRunResponse,
   type ImportValidationResponse,
 } from "@smart-collections/shared";
 import { AuthGuard, type AuthedRequest } from "../auth/auth.guard";
@@ -90,5 +91,19 @@ export class ImportsController {
     const { table } = await readUpload(file);
     const mapping = parseMapping(mappingRaw, table);
     return this.imports.validateForResponse(req.auth.orgId, table, mapping);
+  }
+
+  /** Importa las filas válidas (deudores + facturas) en una transacción. Re-valida en el servidor. */
+  @Post("run")
+  @UseInterceptors(upload())
+  async run(
+    @Req() req: AuthedRequest,
+    @UploadedFile() file: UploadedFileData | undefined,
+    @Body("mapping") mappingRaw: string | undefined,
+  ): Promise<ImportRunResponse> {
+    assertCanImport(req);
+    const { table } = await readUpload(file);
+    const mapping = parseMapping(mappingRaw, table);
+    return this.imports.run(req.auth.orgId, table, mapping);
   }
 }

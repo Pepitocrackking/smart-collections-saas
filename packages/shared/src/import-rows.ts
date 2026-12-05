@@ -204,3 +204,10 @@ export interface ImportValidationResponse {
   /** Todas las filas que NO son válidas (errores y omitidas), en orden de fila. */
   issues: ImportRowReport[];
 }
+
+export interface ImportRunResponse {
+  created: { invoices: number; debtorsCreated: number; debtorsReused: number };
+  skipped: { errors: number; duplicatesInFile: number; alreadyExist: number };
+  /** Filas no importadas (errores y omitidas), en orden de fila. */
+  issues: ImportRowReport[];
+}

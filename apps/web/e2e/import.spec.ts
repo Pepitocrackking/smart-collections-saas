@@ -101,3 +101,56 @@ test("importar: el rol de solo lectura no ve la página", async ({ page }) => {
   const res = await page.goto("/dashboard/importar");
   expect(res?.status()).toBe(404);
 });
+
+test("importar: crea deudores y facturas en una organización nueva y evita duplicados al repetir", async ({
+  page,
+}) => {
+  const email = `e2e-import-${Date.now()}@smartcollections.test`;
+  await page.goto("/register");
+  await page.getByLabel("Correo electrónico").fill(email);
+  await page.getByLabel("Contraseña").fill("Prueba1234!");
+  await page.getByRole("button", { name: "Crear cuenta" }).click();
+  await expect(page).toHaveURL(/\/onboarding$/);
+  await page.getByLabel("Nombre de la empresa").fill("Empresa Import E2E");
+  await page.getByRole("button", { name: "Crear organización" }).click();
+  await expect(page).toHaveURL(/\/dashboard$/);
+
+  const csv = [
+    "Cliente,RIF,Teléfono,Factura,Monto,Vence",
+    "Acme C.A.,J-11111111-1,0412-5550101,I-6001,100,31/12/2030",
+    'Acme C.A.,J-11111111-1,0412-5550101,I-6002,"1.234,50",2031-01-31',
+    "Beta S.A.,,0414-5550102,I-6003,80,31/12/2030",
+    "Mala,,12,I-6004,5,31/12/2030",
+  ].join("\n");
+  const upload = async () => {
+    await page.goto("/dashboard/importar");
+    await page.getByLabel(/Archivo \(\.csv o \.xlsx/).setInputFiles({
+      name: "facturas.csv",
+      mimeType: "text/csv",
+      buffer: Buffer.from(csv, "utf8"),
+    });
+    await page.getByRole("button", { name: "Validar datos" }).click();
+  };
+
+  await upload();
+  await page.getByRole("button", { name: "Importar 3 facturas" }).click();
+  const done = page.getByTestId("run-result");
+  await expect(done.getByText("Importación completada")).toBeVisible();
+  await expect(done.locator("dd").nth(0)).toHaveText("3"); // facturas
+  await expect(done.locator("dd").nth(1)).toHaveText("2"); // deudores nuevos
+  await expect(done.locator("dd").nth(3)).toHaveText("1"); // omitida (teléfono inválido)
+
+  await done.getByRole("link", { name: "Ver facturas" }).click();
+  await expect(page).toHaveURL(/\/dashboard\/facturas$/);
+  for (const n of ["I-6001", "I-6002", "I-6003"]) {
+    await expect(page.getByText(n, { exact: true })).toBeVisible();
+  }
+  await expect(page.getByText("I-6004")).toHaveCount(0);
+
+  // Repetir el mismo archivo: ya existen, no se crea nada nuevo
+  await upload();
+  await expect(page.getByTestId("validation-result").locator("dd").nth(0)).toHaveText("0");
+  await expect(page.getByTestId("validation-result").locator("dd").nth(3)).toHaveText("3");
+  await expect(page.getByRole("button", { name: /^Importar \d+ facturas/ })).toHaveCount(0);
+  await expect(page.getByText("No hay filas válidas para importar")).toBeVisible();
+});
