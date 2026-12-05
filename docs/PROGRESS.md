@@ -3,16 +3,16 @@
 > Léelo primero tras cualquier /clear (la skill `fases` lo indica). Se actualiza en cada tarea.
 
 **Repo:** https://github.com/Pepitocrackking/smart-collections-saas · **Rama:** main
-**Fase actual:** 2 — Base de datos multi-tenant
-**Tarea actual:** 2.1 — Migración con tablas base · estado: PENDIENTE
+**Fase actual:** 3 — Auth y panel base
+**Tarea actual:** 3.1 — Supabase Auth en web · estado: EN CURSO
 
 ## Siguiente paso (concreto)
 
-Fase 2, tarea 2.1: `npx supabase migration new schema_base` y escribir en `supabase/migrations/` las tablas `organizations`, `organization_members` (roles owner/admin/viewer), `debtors`, `invoices`, `payment_reports`, `dunning_rules`, `message_logs`, `exchange_rates` (modelo del manual §5 + las adicionales de DECISIONS.md). Verificar con `pnpm db:start && pnpm db:reset`. Recordar: puertos 553xx; `pnpm db:stop` al terminar.
+Fase 3: instalar `@supabase/ssr` y `@supabase/supabase-js` en `apps/web`; clientes server/browser, middleware de sesión (en Next 16 se llama `proxy.ts`), login/registro/logout. Supabase local ya con seed: usuario `demo@smartcollections.test` / `Demo1234!` (owner de Distribuidora Andina), `viewer@...` y `otro@...` (org Delta).
 
 ## Último avance
 
-2026-12-05 — **Fase 1 COMPLETA** (tag `fase-1`). Tarea 1.6: CI en GitHub Actions (lint, format, build, typecheck, test) en verde.
+2026-12-05 — **Fase 2 COMPLETA** (tag `fase-2`): 4 migraciones (tablas, índices/triggers, RLS, storage), seed demo y 24 tests pgTAP de aislamiento (`pnpm db:test`) en verde; job `database` en CI.
 
 ## Fases
 
@@ -32,12 +32,12 @@ Fase 2, tarea 2.1: `npx supabase migration new schema_base` y escribir en `supab
 
 ## Tareas de la fase actual
 
-- [x] 1.1 Workspace pnpm, tsconfig base, eslint/prettier, .gitignore, .env.example
-- [x] 1.2 apps/api: NestJS + schedule + /health
-- [x] 1.3 apps/web: Next.js + Tailwind + página base
-- [x] 1.4 packages/shared: tipos y zod
-- [x] 1.5 supabase init + docker-compose + scripts raíz
-- [x] 1.6 GitHub Actions (install, lint, build, test)
+- [ ] 3.1 Supabase Auth en web (login/registro/logout, middleware)
+- [ ] 3.2 Onboarding: crear organización + datos de pago
+- [ ] 3.3 Layout del dashboard
+- [ ] 3.4 CRUD de deudores
+- [ ] 3.5 CRUD de facturas
+- [ ] 3.6 Configuración de la organización
 
 ## Cómo correr el proyecto
 
@@ -51,6 +51,7 @@ pnpm --filter @smart-collections/web dev   # web en :3000
 pnpm dev           # shared build + api y web en paralelo
 pnpm db:start      # Supabase local (API :55321, DB :55322, Studio :55323)
 pnpm db:reset      # aplica migraciones + seed
+pnpm db:test       # tests pgTAP de RLS
 pnpm docker:up     # web + api en Docker
 ```
 

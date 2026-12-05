@@ -31,3 +31,14 @@ jobs:
       - run: pnpm build
       - run: pnpm typecheck
       - run: pnpm test
+
+  database:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      # Aplica migraciones + seed y corre los tests de RLS (pgTAP)
+      - run: npx --yes supabase@latest start -x studio,imgproxy,vector,edge-runtime,logflare,mailpit
+      - run: npx --yes supabase@latest test db
