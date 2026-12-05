@@ -26,3 +26,32 @@ export interface CurrentRate {
 export function usdToBs(amountUsd: number, rateBs: number): number {
   return Math.round(amountUsd * rateBs * 100) / 100;
 }
+
+/** Token público de una factura: 64 hex (244 bits aleatorios). */
+export const PUBLIC_TOKEN_REGEX = /^[0-9a-f]{64}$/;
+
+/**
+ * Lo único que el portal público `/pay/:token` ve de una factura. Nunca incluye ids internos,
+ * teléfono/correo del deudor ni notas.
+ */
+export interface PublicInvoiceView {
+  organizationName: string;
+  debtorName: string;
+  invoiceNumber: string;
+  amountUsd: number;
+  amountPaidUsd: number;
+  balanceUsd: number;
+  dueDate: string;
+  /** Estado efectivo: una pendiente ya vencida se muestra `overdue`. */
+  status: "pending" | "in_review" | "paid" | "overdue";
+  daysPastDue: number;
+  paymentMethods: {
+    zelle?: { email?: string; titular?: string };
+    pago_movil?: { banco?: string; telefono?: string; cedula_rif?: string };
+    transferencia?: { banco?: string; cuenta?: string; titular?: string; rif?: string };
+  };
+  /** Tasa Bs/USD vigente; null si no hay ninguna disponible. */
+  rate: CurrentRate | null;
+  /** Saldo en Bs a la tasa vigente (null si no hay tasa). */
+  balanceBs: number | null;
+}
