@@ -1,0 +1,27 @@
+# Decisiones del proyecto
+
+Se agrega al final; nunca se reescribe el historial. Formato: fecha · decisión · por qué.
+
+## Fase 0 — Respuestas del usuario (2026-12-05)
+
+| # | Tema | Decisión |
+|---|------|----------|
+| 1 | n8n | **No depender de n8n.** El JSON del flujo se incluye en `workflows/n8n-collection.json` solo como adaptador opcional por webhook firmado. |
+| 2 | Mensajería | Envío **directo desde NestJS** con interfaz de proveedores (adapters), cola con reintentos y log de mensajes. |
+| 3 | Proveedores | Por defecto **proveedor simulado** (registra mensajes, sin cuentas). **Evolution API** (WhatsApp) y **Resend** (email) implementados y activables por variables de entorno. |
+| 4 | Bolívares | Portal público calcula Bs con **tasa BCV automática** (API pública), se guarda la tasa por factura/día y el admin puede hacer override manual. |
+| 5 | Stripe | **No.** Solo reporte manual de comprobantes (Zelle, Pago Móvil, transferencia, efectivo). |
+| 6 | Dashboard | **Todas** las métricas: total por cobrar, cartera vencida +30 días (aging 0-30/31-60/61-90/+90), tasa de recuperación mensual, proyección de flujo de caja. |
+| 7 | Supabase | **Local con Supabase CLI en Docker**; migraciones en el repo; luego se apunta a cloud cambiando variables. |
+| 8 | Repo | `smart-collections-saas`, **público**, cuenta GitHub `Pepitocrackking`. Raíz = `d:\proyecto2`. |
+
+## Defaults técnicos elegidos por Claude (el usuario dio autorización total)
+
+- Monorepo con **pnpm workspaces** (`apps/web`, `apps/api`, paquete compartido `packages/shared` para tipos/zod).
+- Auth con **Supabase Auth** (email + contraseña). Roles por organización: `owner`, `admin`, `viewer` en `organization_members`.
+- UI y mensajes en **español**; montos en USD con equivalente en Bs.
+- Tablas adicionales a las del manual: `organization_members`, `dunning_rules`, `message_logs`, `exchange_rates`.
+- El portal `/pay/:token` es público: acceso a datos solo vía API del servidor con service role, nunca RLS abierta. Tokens aleatorios de 32+ bytes.
+- Webhooks firmados con HMAC-SHA256 (`X-Signature`) usando `organizations.webhook_secret`.
+- Los secretos nunca se commitean: solo `.env.example`.
+- Tests: Vitest/Jest en unidad; pruebas de RLS contra Supabase local.
