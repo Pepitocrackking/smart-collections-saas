@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { usePendingPayments } from "@/components/payments-realtime";
 
 const LINKS = [
   { href: "/dashboard", label: "Resumen", exact: true },
@@ -14,6 +15,7 @@ const LINKS = [
 
 export function Sidebar({ children }: { children?: React.ReactNode }) {
   const pathname = usePathname();
+  const pending = usePendingPayments();
   return (
     <nav aria-label="Principal" className="flex gap-1 overflow-x-auto md:flex-col">
       {LINKS.map((l) => {
@@ -28,6 +30,15 @@ export function Sidebar({ children }: { children?: React.ReactNode }) {
             }`}
           >
             {l.label}
+            {l.href === "/dashboard/pagos" && pending > 0 && (
+              <span
+                aria-label={`${pending} pagos pendientes`}
+                data-testid="pending-badge"
+                className="ml-2 inline-block min-w-5 rounded-full bg-amber-500 px-1.5 text-center text-xs font-bold text-white"
+              >
+                {pending}
+              </span>
+            )}
           </Link>
         );
       })}
