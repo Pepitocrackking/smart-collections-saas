@@ -12,13 +12,11 @@ test("importar: sube CSV, autodetecta el mapeo y permite corregirlo", async ({ p
   await page.getByRole("link", { name: "Importar" }).click();
   await expect(page.getByRole("heading", { name: "Importar facturas" })).toBeVisible();
 
-  await page
-    .getByLabel(/Archivo \(\.csv o \.xlsx/)
-    .setInputFiles({
-      name: "facturas.csv",
-      mimeType: "text/csv",
-      buffer: Buffer.from(CSV, "utf8"),
-    });
+  await page.getByLabel(/Archivo \(\.csv o \.xlsx/).setInputFiles({
+    name: "facturas.csv",
+    mimeType: "text/csv",
+    buffer: Buffer.from(CSV, "utf8"),
+  });
 
   await expect(page.getByText("Detectamos 2 filas")).toBeVisible();
   await expect(page.getByText("Acme C.A.")).toBeVisible();
