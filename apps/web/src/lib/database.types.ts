@@ -492,6 +492,7 @@ export type Database = {
       [_ in never]: never;
     };
     Functions: {
+      caracas_today: { Args: Record<PropertyKey, never>; Returns: string };
       claim_queued_messages: {
         Args: { p_limit?: number };
         Returns: {
@@ -519,6 +520,46 @@ export type Database = {
           isOneToOne: false;
           isSetofReturn: true;
         };
+      };
+      dashboard_aging: {
+        Args: { p_from?: string; p_org: string; p_to?: string };
+        Returns: {
+          amount_usd: number;
+          bucket: string;
+          invoice_count: number;
+          sort_order: number;
+        }[];
+      };
+      dashboard_projection: {
+        Args: { p_org: string; p_weeks?: number };
+        Returns: {
+          amount_usd: number;
+          invoice_count: number;
+          week_end: string;
+          week_index: number;
+          week_start: string;
+        }[];
+      };
+      dashboard_recovery: {
+        Args: { p_from?: string; p_org: string; p_to?: string };
+        Returns: {
+          collected_usd: number;
+          due_usd: number;
+          month: string;
+          rate_pct: number;
+        }[];
+      };
+      dashboard_summary: {
+        Args: { p_from?: string; p_org: string; p_to?: string };
+        Returns: {
+          in_review_count: number;
+          open_count: number;
+          overdue_count: number;
+          overdue_over30_count: number;
+          overdue_over30_usd: number;
+          overdue_usd: number;
+          total_open_usd: number;
+        }[];
       };
       enqueue_messages: { Args: { p_org: string; p_rows: Json }; Returns: number };
       ensure_webhook_secret: { Args: { p_org: string; p_regenerate?: boolean }; Returns: string };
