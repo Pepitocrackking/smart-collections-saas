@@ -3,13 +3,13 @@
 > Léelo primero tras cualquier /clear (la skill `fases` lo indica). Se actualiza en cada tarea.
 
 **Repo:** https://github.com/Pepitocrackking/smart-collections-saas · **Rama:** main
-**Fase actual:** 11 — Migración de Supabase a Neon · **COMPLETA** (verificada contra Postgres local; pendiente la prueba con tu Neon real)
-**Tarea actual:** — (fase cerrada)
+**Fase actual:** 12 — Cuentas y endurecimiento (no depende de Neon)
+**Tarea actual:** 12.1 — Recuperación de contraseña y verificación de correo · estado: EN CURSO
 
 ## Siguiente paso (concreto)
 
-1. **Tú (Neon real)**: crea el proyecto en Neon, pon la cadena _pooled_ en `DATABASE_URL` de `.env`/`apps/*/.env`, y corre `pnpm pg:migrate` (ver `docs/DEPLOY.md` §1). Si la migración `00000000000000_platform.sql` falla por permisos de roles, pásame el error y lo ajusto. Luego `pnpm pg:seed` (solo en un proyecto Neon de pruebas) y `pnpm --filter @smart-collections/web e2e` apuntando a esa base.
-2. No quedan tareas en `docs/PLAN.md`. Ideas fuera de plan: CSP con nonce, rate limiting compartido (Redis), verificación de correo / recuperación de contraseña con Better Auth, MFA (ver `docs/SECURITY.md`).
+1. **Fase 12 (en curso)**: tarea 12.1 — mailer en `apps/web/src/lib/mailer.ts` (simulado/Resend), `sendResetPassword` y `sendVerificationEmail` en `apps/web/src/lib/auth.ts`, páginas `/forgot-password` y `/reset-password`, e2e. Ver `docs/PLAN.md` Fase 12.
+2. **Tú (Neon real, pendiente aparte)**: crea el proyecto en Neon, pon la cadena _pooled_ en `DATABASE_URL` y corre `pnpm pg:migrate` (ver `docs/DEPLOY.md` §1); luego `pnpm pg:seed` y los e2e contra esa base.
 
 ## Último avance
 
@@ -53,17 +53,17 @@
 | 9   | Simulador y demo                             | COMPLETA |
 | 10  | Pulido y entrega                             | COMPLETA |
 | 11  | Migración de Supabase a Neon                 | COMPLETA |
+| 12  | Cuentas y endurecimiento                     | EN CURSO |
 
 ## Tareas de la fase actual
 
-- [x] 11.1 Postgres local (Docker) + migraciones propias + shim `auth`; pgTAP en verde
-- [x] 11.2 Capa de datos `packages/db` (Drizzle, `withUser`, `admin`)
-- [x] 11.3 Auth con Better Auth + `AuthGuard` por sesión
-- [x] 11.4 Web: de supabase-js a Drizzle
-- [x] 11.5 API: de supabase-js a la capa de datos
-- [x] 11.6 Comprobantes en S3/R2 (+ disco local) y Realtime por polling
-- [x] 11.7 Tests unitarios, e2e y CI sin Supabase
-- [x] 11.8 Neon: docs, tag `fase-11`, release `v2.0.0` (la verificación con Neon real queda para cuando pongas `DATABASE_URL`)
+- [ ] 12.1 Recuperación de contraseña y verificación de correo (mailer web, Better Auth)
+- [ ] 12.2 Límite de intentos de login / registro / recuperación
+- [ ] 12.3 Rotación del token público de una factura
+- [ ] 12.4 MFA (2FA TOTP)
+- [ ] 12.5 Rate limiting compartido (Redis opcional)
+- [ ] 12.6 CSP con nonce (Report-Only → enforcing)
+- [ ] 12.7 Cierre: docs, tag `fase-12`, `v2.1.0`
 
 ## Cómo correr el proyecto
 

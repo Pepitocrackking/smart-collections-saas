@@ -86,3 +86,12 @@ Defaults técnicos de Claude:
 - 2026-12-05 · **Web: `requireOrg()` devuelve `run(fn)`** (= `withUser(user.id, fn)`, transacción con RLS) en lugar del cliente `supabase`; los ids de URL que no son uuid dan 404 antes de consultar (`lib/ids.ts`). Las funciones SQL (dashboard, `review_payment_report`, `ensure/get_webhook_secret`) se llaman con `select … from public.fn(…)` desde `tx.execute`.
 - 2026-12-05 · **Comprobantes: paquete `@smart-collections/storage`** con driver `local` (disco, por defecto `<raíz>/.storage`, compartido por api y web; claves validadas contra `..`) y `s3` (R2/S3/MinIO, URL firmada de 60 s). `STORAGE_DRIVER=local|s3`. El API sube y borra huérfanos; la web abre el archivo (stream en local, redirect firmado en S3) tras comprobar RLS sobre `payment_reports`.
 - 2026-12-05 · **Realtime → polling**: `GET /api/payments/poll` (sesión del usuario, RLS) devuelve pendientes, los 5 más recientes y una huella de facturas/pagos; el proveedor del layout consulta cada 4 s (en pausa con la pestaña oculta), avisa de los ids nuevos (no del primer sondeo) y hace `router.refresh()` si la huella cambia.
+
+## Fase 12 — Cuentas y endurecimiento (2026-12-05)
+
+Petición del usuario: «arranca con las demás fases que no dependan de Neon». Se toman las «Mejoras conocidas» de `docs/SECURITY.md` (CSP con nonce, rate limiting compartido, rotación de token, MFA, verificación de correo y recuperación de contraseña, límite de intentos de login). Sin preguntas pendientes; defaults de Claude:
+
+- 2026-12-05 · **Verificación de correo no obligatoria por defecto** (`REQUIRE_EMAIL_VERIFICATION=false`): hay cuentas y e2e que se registran sin verificar; se envía el enlace igualmente. Quien despliegue puede exigirla.
+- 2026-12-05 · **Correo desde la web**: `simulated` (escribe en consola y en una bandeja de desarrollo legible por los e2e) o `resend` (fetch a la API, misma variable `RESEND_API_KEY` que el API). Sin proveedor real no se envía nada a terceros.
+- 2026-12-05 · **Redis es opcional**: sin `REDIS_URL` se usa la memoria como hasta ahora; así nada nuevo es obligatorio para correr el proyecto.
+- 2026-12-05 · **CSP primero en `Report-Only`**, y solo se pasa a enforcing cuando los 41+ e2e corren sin violaciones.

@@ -120,3 +120,15 @@ Estrategia: el SQL (esquema, RLS, funciones transaccionales) **se conserva** —
 6. **Comprobantes** en S3-compatible (Cloudflare R2) con driver de disco local para dev/tests; URLs firmadas; **Realtime → polling** autenticado.
 7. **Tests y CI**: unitarios, e2e y GitHub Actions con servicio Postgres (sin Supabase CLI).
 8. **Neon y entrega**: `.env.example`, README, DEPLOY, SECURITY; verificación contra Neon real cuando el usuario ponga `DATABASE_URL`; tag `fase-11`, release `v2.0.0`.
+
+## Fase 12 — Cuentas y endurecimiento (sin depender de Neon)
+
+**Terminado cuando:** un usuario puede recuperar su contraseña y verificar su correo, activar 2FA, y los intentos de login están limitados; el dueño puede rotar el token público de una factura; el rate limiting puede ser compartido entre réplicas (Redis opcional); y la web sirve una CSP con nonce. Todo verificado contra Postgres local (pgTAP, unitarios, e2e), sin tocar Neon.
+
+1. **Recuperación de contraseña y verificación de correo** (Better Auth): remitente de correo en la web (`simulated` con bandeja de desarrollo, `resend`), páginas `/forgot-password` y `/reset-password`, enlace de verificación; la verificación obligatoria es opcional (`REQUIRE_EMAIL_VERIFICATION`, apagada por defecto para no romper cuentas existentes).
+2. **Límite de intentos de login**: reglas propias del rate limit de Better Auth para `sign-in`, `sign-up` y `forget-password` (en BD o memoria), con mensaje claro en la UI.
+3. **Rotación del token público** de una factura: función SQL `rotate_invoice_token` (owner/admin, auditada en `invoice_events`), botón en el detalle de factura; el enlace anterior deja de funcionar.
+4. **MFA (2FA TOTP)** con el plugin `twoFactor`: migración de tablas, pantalla de activación con QR y códigos de respaldo, paso de verificación en el login; opcional para todos, recomendado para `owner`.
+5. **Rate limiting compartido**: almacenamiento Redis opcional (`REDIS_URL`) para `@nestjs/throttler`; sin `REDIS_URL` se mantiene la memoria. Servicio Redis en Docker Compose y CI.
+6. **CSP con nonce** en el proxy de Next (`script-src 'nonce-…' 'strict-dynamic'`), modo `Report-Only` primero y verificado con los e2e antes de aplicarla.
+7. **Cierre**: SECURITY.md, README, DEPLOY, tag `fase-12`, release `v2.1.0`.
