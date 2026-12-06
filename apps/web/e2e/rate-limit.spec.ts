@@ -69,3 +69,18 @@ test("«olvidé mi contraseña»: a partir de la 4.ª petición no se envía má
   await new Promise((r) => setTimeout(r, 1000));
   expect(await countMails(email, "Restablece tu contraseña")).toBe(3);
 });
+
+test("sin proxy de confianza no hay límite por IP: 32 intentos fallidos de un atacante no dejan fuera a los demás", async ({
+  page,
+}) => {
+  // Sin WEB_TRUST_PROXY todas las peticiones «vienen de la misma IP»: un cubo compartido por IP
+  // dejaría que el límite de 30 intentos bloqueara el login de todos (DoS). Solo cuentan los límites
+  // por correo, que son por cuenta.
+  for (let i = 0; i < 32; i++) {
+    await login(page, `atacante-${i}-${Date.now()}@smartcollections.test`, "Incorrecta123!", {
+      expectSuccess: false,
+    });
+    await expect(page.getByText("Correo o contraseña incorrectos.")).toBeVisible();
+  }
+  await login(page, "demo@smartcollections.test");
+});

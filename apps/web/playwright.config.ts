@@ -22,8 +22,8 @@ export default defineConfig({
         BETTER_AUTH_URL: `http://localhost:${PORT}`,
         BETTER_AUTH_TRUSTED_ORIGINS: `http://localhost:${PORT}`,
         MAIL_OUTBOX_DIR,
-        // los e2e comparten IP: solo se relajan los límites por IP (los de correo siguen siendo reales)
-        RATE_LIMIT_FACTOR: "1000",
+        // regla HTTP de Better Auth para /two-factor/* (3 por 10 s y IP): los e2e comparten IP
+        AUTH_HTTP_RATE_LIMIT_FACTOR: "1000",
       },
       url: `http://localhost:${PORT}/login`,
       reuseExistingServer: true,

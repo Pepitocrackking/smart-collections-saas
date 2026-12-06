@@ -97,7 +97,8 @@ function create() {
       customRules: {
         "/two-factor/*": {
           window: 10,
-          max: 3 * Math.max(1, Math.floor(Number(process.env.RATE_LIMIT_FACTOR ?? 1)) || 1),
+          max:
+            3 * Math.max(1, Math.floor(Number(process.env.AUTH_HTTP_RATE_LIMIT_FACTOR ?? 1)) || 1),
         },
       },
     },

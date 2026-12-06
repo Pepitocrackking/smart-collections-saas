@@ -13,16 +13,25 @@ const limits = () => authLimits(Number(process.env.RATE_LIMIT_FACTOR ?? 1));
 const store = () => createPgRateLimitStore(getDb());
 
 /**
- * IP del cliente. Detrás de un proxy de confianza (`WEB_TRUST_PROXY=true`: Vercel, Railway, nginx…) se toma
- * la última IP de `X-Forwarded-For`, la que añadió ese proxy; sin él la cabecera la puede inventar
- * cualquiera, así que se ignora y todos comparten el cubo «directo» (el límite por correo sigue vigente).
+ * IP del cliente, o `null` si no se puede saber con fiabilidad. Detrás de un proxy de confianza
+ * (`WEB_TRUST_PROXY=true`: Vercel, Railway, nginx…) es la última IP de `X-Forwarded-For`, la que añadió
+ * ese proxy. Sin él la cabecera la puede inventar cualquiera y, sin proxy, todas las peticiones llegan
+ * «de la misma IP»: en ese caso NO se limita por IP (un cubo compartido dejaría que 30 intentos de un
+ * atacante bloqueen el login de todos). Siguen vigentes los límites por correo, que son por cuenta.
  */
-export async function clientIp(): Promise<string> {
-  if (process.env.WEB_TRUST_PROXY !== "true") return "directo";
+export async function clientIp(): Promise<string | null> {
+  if (process.env.WEB_TRUST_PROXY !== "true") return null;
   const h = await headers();
   const forwarded = h.get("x-forwarded-for")?.split(",").at(-1)?.trim();
-  return forwarded || h.get("x-real-ip")?.trim() || "desconocida";
+  return forwarded || h.get("x-real-ip")?.trim() || null;
 }
+
+/** Regla por IP solo si hay una IP fiable; si no, ninguna. */
+const ipRule = (
+  ip: string | null,
+  key: string,
+  rule: Omit<RateLimitRule, "key">,
+): RateLimitRule[] => (ip ? [{ key: `${key}:${ip}`, ...rule }] : []);
 
 const tooMany = (retryAfterSec: number) =>
   `Demasiados intentos. Vuelve a probar en ${formatRetryAfter(retryAfterSec)}.`;
@@ -50,7 +59,7 @@ export async function limitLogin(email: string): Promise<string | null> {
   const l = limits();
   const ip = await clientIp();
   return check([
-    { key: `login:ip:${ip}`, ...l.loginIp },
+    ...ipRule(ip, "login:ip", l.loginIp),
     { key: `login:email:${norm(email)}`, ...l.loginEmail },
   ]);
 }
@@ -65,11 +74,11 @@ export async function clearLoginLimit(email: string): Promise<void> {
 }
 
 export async function limitRegister(): Promise<string | null> {
-  return check([{ key: `register:ip:${await clientIp()}`, ...limits().registerIp }]);
+  return check(ipRule(await clientIp(), "register:ip", limits().registerIp));
 }
 
 export async function limitForgot(): Promise<string | null> {
-  return check([{ key: `forgot:ip:${await clientIp()}`, ...limits().forgotIp }]);
+  return check(ipRule(await clientIp(), "forgot:ip", limits().forgotIp));
 }
 
 /** El límite por correo de «olvidé mi contraseña» no se le dice al usuario (no revela nada): solo se omite el envío. */
@@ -79,5 +88,5 @@ export async function forgotEmailExceeded(email: string): Promise<boolean> {
 }
 
 export async function limitReset(): Promise<string | null> {
-  return check([{ key: `reset:ip:${await clientIp()}`, ...limits().resetIp }]);
+  return check(ipRule(await clientIp(), "reset:ip", limits().resetIp));
 }

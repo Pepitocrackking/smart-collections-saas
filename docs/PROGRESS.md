@@ -3,15 +3,17 @@
 > Léelo primero tras cualquier /clear (la skill `fases` lo indica). Se actualiza en cada tarea.
 
 **Repo:** https://github.com/Pepitocrackking/smart-collections-saas · **Rama:** main
-**Fase actual:** 12 — Cuentas y endurecimiento (no depende de Neon)
-**Tarea actual:** 12.6 — HECHA · siguiente: 12.7 Cierre de la fase
+**Fase actual:** 12 — Cuentas y endurecimiento · **COMPLETA** (no dependió de Neon)
+**Tarea actual:** — (fase cerrada)
 
 ## Siguiente paso (concreto)
 
-1. **Fase 12 (en curso)**: tarea 12.7 (cierre) — actualizar README (seguridad: 2FA, recuperación, CSP, límites; variables nuevas), repasar `docs/PLAN.md` (marcar Fase 12) y SECURITY, correr todo (pg:test, tests de shared/db/storage/api, lint, prettier, typecheck, build, e2e), `git tag fase-12`, release `v2.1.0` en GitHub (`gh release create`), y dar el resumen al usuario. Ver `docs/PLAN.md` Fase 12.
-2. **Tú (Neon real, pendiente aparte)**: crea el proyecto en Neon, pon la cadena _pooled_ en `DATABASE_URL` y corre `pnpm pg:migrate` (ver `docs/DEPLOY.md` §1); luego `pnpm pg:seed` y los e2e contra esa base.
+1. No quedan tareas en `docs/PLAN.md`. Ideas fuera de plan: exigir 2FA a los `owner` (hoy solo se recomienda), rate limiting por organización en el API, escaneo antivirus de comprobantes, notificación por correo de inicios de sesión nuevos.
+2. **Tú (Neon real, pendiente)**: crea el proyecto en Neon, pon la cadena _pooled_ en `DATABASE_URL` y corre `pnpm pg:migrate` (ver `docs/DEPLOY.md` §1); luego `pnpm pg:seed` y los e2e contra esa base.
 
 ## Último avance
+
+2026-12-05 — **Fase 12 COMPLETA** (tag `fase-12`, release `v2.1.0`), cierre 12.7: README, DEPLOY, SECURITY y DECISIONS al día; **Docker Compose verificado** de punta a punta con las dependencias nuevas (login → dashboard → /dashboard/seguridad, 0 violaciones de CSP, CSP con nonce en la cabecera). La verificación destapó un defecto de la 12.2 y se corrigió antes de cerrar: sin proxy de confianza todos compartían el cubo de IP «directo» y 30 intentos fallidos de un atacante bloqueaban el login de todos; ahora sin IP fiable solo rigen los límites por correo (nuevo e2e). Verificado: 85 tests shared, 16 db, 8 storage, 170 api (con Redis real), 150 pgTAP, **58 e2e** en `enforce`, lint, prettier, typecheck, build. **No verificado**: correo real por Resend ni Neon real (no hay claves).
 
 2026-12-05 — **Tarea 12.6**: CSP con nonce. `src/lib/csp.ts` + `src/proxy.ts` (nonce de 16 bytes por petición en `x-nonce` y en la cabecera de la petición para que Next lo ponga en sus scripts; `script-src 'self' 'nonce-…' 'strict-dynamic'` sin `unsafe-inline`/`unsafe-eval`), `force-dynamic` en el layout raíz, `CSP_MODE=enforce|report-only|off`. Se hizo como se planeó: primero `report-only`, que destapó una violación real —zod 4 hace `new Function("")` en el navegador— resuelta con `z.config({ jitless: true })` en `src/instrumentation-client.ts` en vez de permitir `unsafe-eval`; luego `enforce`. `e2e/fixtures.ts` hace fallar **cualquier** prueba ante una violación de CSP (los 14 specs lo usan), y `e2e/csp.spec.ts` (4 tests) comprueba nonce distinto por respuesta, scripts de Next con ese nonce, e inyección bloqueada (`onerror`, `document.write`, `javascript:`). Nota de diseño: con `strict-dynamic` un script ya confiable puede crear otros con `createElement` (así cargan los chunks); lo que se bloquea es el HTML inyectado. Verificado: 57 e2e en `enforce` con 0 violaciones (y 54/54 en `report-only` antes de activarla), lint, prettier, typecheck, build.
 
@@ -65,7 +67,7 @@
 | 9   | Simulador y demo                             | COMPLETA |
 | 10  | Pulido y entrega                             | COMPLETA |
 | 11  | Migración de Supabase a Neon                 | COMPLETA |
-| 12  | Cuentas y endurecimiento                     | EN CURSO |
+| 12  | Cuentas y endurecimiento                     | COMPLETA |
 
 ## Tareas de la fase actual
 
@@ -75,7 +77,7 @@
 - [x] 12.4 MFA (2FA TOTP)
 - [x] 12.5 Rate limiting compartido (Redis opcional)
 - [x] 12.6 CSP con nonce (Report-Only → enforcing)
-- [ ] 12.7 Cierre: docs, tag `fase-12`, `v2.1.0`
+- [x] 12.7 Cierre: docs, tag `fase-12`, `v2.1.0`
 
 ## Cómo correr el proyecto
 
@@ -92,7 +94,7 @@ pnpm dev           # build de packages/* + api y web en paralelo
 pnpm pg:start      # (Fase 11) Postgres 17 + pgTAP en Docker (puerto 55432) y, desde la 12.5, Redis (56379)
 pnpm pg:reset      # recrea la base: migraciones + seed
 pnpm pg:test       # pgTAP (150 aserciones)
-# e2e: RATE_LIMIT_FACTOR=1000 solo relaja los límites por IP (lo pone playwright.config.ts)
+# e2e: 58 pruebas; fallan ante cualquier violación de CSP
 pnpm pg:demo       # datos demo (org «Ferretería Industrial El Ávila»: presentacion@smartcollections.test / Demo1234!)
 pnpm setup:env     # genera apps/web/.env.local, apps/api/.env y .env apuntando al Postgres local (--force para sobrescribir)
 pnpm build && pnpm pg:reset && pnpm --filter @smart-collections/web e2e   # e2e (necesita BD recién sembrada y `pnpm setup:env`; web :3100 + api :4000)

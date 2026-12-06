@@ -6,16 +6,17 @@
 
 ## Qué hace
 
-| Módulo                     | Detalle                                                                                                                                                     |
-| -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Importación masiva**     | CSV/Excel (estilo Saint, Odoo o libre) con mapeo de columnas autodetectado, validación fila a fila, deduplicación y carga transaccional (todo o nada)       |
-| **Portal de pago público** | `/pay/[token]`: desglose USD/Bs a tasa BCV, datos de Pago Móvil/Zelle/transferencia con botón «copiar» y reporte de pago con comprobante. Sin registro      |
-| **Tasa BCV**               | Automática (API pública, caché diario, fallback a la última conocida) con _override_ manual del día                                                         |
-| **Conciliación**           | Bandeja de comprobantes (URL firmada), aprobar/rechazar, pagos parciales, aviso y contador casi en tiempo real (sondeo cada 4 s) e historial de auditoría   |
-| **Motor de cobranza**      | Reglas escalonadas (−3, 0, +3, +7 días…), plantillas con variables, alerta al gerente, cola con reintentos y backoff, cron diario                           |
-| **Mensajería**             | Proveedor **simulado** por defecto; **Evolution API** (WhatsApp), **Resend** (correo) o **webhook firmado** (adaptador n8n opcional). Sin depender de n8n   |
-| **Dashboard financiero**   | Total por cobrar, cartera vencida y antigüedad (0-30/31-60/61-90/+90), proyección de cobros por semana y tasa de recuperación mensual, con filtros de fecha |
-| **Simulador**              | «Simular ejecución diaria»: ve los mensajes que saldrían hoy (o en otra fecha) sin enviar nada, y el portal tal como lo ve tu cliente                       |
+| Módulo                     | Detalle                                                                                                                                                                                                                  |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Importación masiva**     | CSV/Excel (estilo Saint, Odoo o libre) con mapeo de columnas autodetectado, validación fila a fila, deduplicación y carga transaccional (todo o nada)                                                                    |
+| **Portal de pago público** | `/pay/[token]`: desglose USD/Bs a tasa BCV, datos de Pago Móvil/Zelle/transferencia con botón «copiar» y reporte de pago con comprobante. Sin registro                                                                   |
+| **Tasa BCV**               | Automática (API pública, caché diario, fallback a la última conocida) con _override_ manual del día                                                                                                                      |
+| **Conciliación**           | Bandeja de comprobantes (URL firmada), aprobar/rechazar, pagos parciales, aviso y contador casi en tiempo real (sondeo cada 4 s) e historial de auditoría                                                                |
+| **Motor de cobranza**      | Reglas escalonadas (−3, 0, +3, +7 días…), plantillas con variables, alerta al gerente, cola con reintentos y backoff, cron diario                                                                                        |
+| **Mensajería**             | Proveedor **simulado** por defecto; **Evolution API** (WhatsApp), **Resend** (correo) o **webhook firmado** (adaptador n8n opcional). Sin depender de n8n                                                                |
+| **Dashboard financiero**   | Total por cobrar, cartera vencida y antigüedad (0-30/31-60/61-90/+90), proyección de cobros por semana y tasa de recuperación mensual, con filtros de fecha                                                              |
+| **Cuentas y seguridad**    | Recuperación de contraseña y verificación de correo, verificación en dos pasos (TOTP + códigos de respaldo), límite de intentos, enlaces de pago regenerables, CSP con nonce y rate limiting compartido (Redis opcional) |
+| **Simulador**              | «Simular ejecución diaria»: ve los mensajes que saldrían hoy (o en otra fecha) sin enviar nada, y el portal tal como lo ve tu cliente                                                                                    |
 
 |                                                         |                                                 |
 | ------------------------------------------------------- | ----------------------------------------------- |
@@ -128,15 +129,18 @@ La base la pone `DATABASE_URL` (el Postgres local o Neon); ver [`docs/DEPLOY.md`
 
 Copia [`.env.example`](.env.example) (todas las variables están comentadas). Lo esencial:
 
-| Variable                                                   | Para qué                                                                   |
-| ---------------------------------------------------------- | -------------------------------------------------------------------------- |
-| `DATABASE_URL`                                             | Postgres (Neon: cadena _pooled_ del rol propietario; local: contenedor)    |
-| `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`                    | Firma de las sesiones y URL pública de la web                              |
-| `STORAGE_DRIVER` (`local` \| `s3`) y `S3_*`                | Dónde se guardan los comprobantes (R2/S3 en producción)                    |
-| `NEXT_PUBLIC_API_URL`, `API_INTERNAL_URL`                  | Dónde está el API (público y desde el servidor de Next)                    |
-| `APP_URL`                                                  | URL pública de la web: el `{{link}}` de los mensajes                       |
-| `MESSAGING_WHATSAPP_PROVIDER` / `MESSAGING_EMAIL_PROVIDER` | `simulated` (defecto), `evolution`/`resend` o `webhook`                    |
-| `DUNNING_CRON`, `CRON_SECRET`                              | Hora del cron diario (`off` para scheduler externo) y secreto de `run-all` |
+| Variable                                                    | Para qué                                                                   |
+| ----------------------------------------------------------- | -------------------------------------------------------------------------- |
+| `DATABASE_URL`                                              | Postgres (Neon: cadena _pooled_ del rol propietario; local: contenedor)    |
+| `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`                     | Firma de las sesiones y URL pública de la web                              |
+| `STORAGE_DRIVER` (`local` \| `s3`) y `S3_*`                 | Dónde se guardan los comprobantes (R2/S3 en producción)                    |
+| `NEXT_PUBLIC_API_URL`, `API_INTERNAL_URL`                   | Dónde está el API (público y desde el servidor de Next)                    |
+| `APP_URL`                                                   | URL pública de la web: el `{{link}}` de los mensajes                       |
+| `MESSAGING_WHATSAPP_PROVIDER` / `MESSAGING_EMAIL_PROVIDER`  | `simulated` (defecto), `evolution`/`resend` o `webhook`                    |
+| `DUNNING_CRON`, `CRON_SECRET`                               | Hora del cron diario (`off` para scheduler externo) y secreto de `run-all` |
+| `MAIL_PROVIDER` (`simulated` \| `resend`)                   | Correo de cuenta (recuperar contraseña, verificar correo); usa `RESEND_*`  |
+| `REDIS_URL`                                                 | Opcional: rate limiting compartido entre réplicas del API                  |
+| `WEB_TRUST_PROXY`, `CSP_MODE`, `REQUIRE_EMAIL_VERIFICATION` | Seguridad de la web (ver `.env.example` y `docs/SECURITY.md`)              |
 
 **Pasar del modo simulado a envíos reales**: define `MESSAGING_WHATSAPP_PROVIDER=evolution` con `EVOLUTION_API_URL/KEY/INSTANCE`, y/o `MESSAGING_EMAIL_PROVIDER=resend` con `RESEND_API_KEY/FROM`. Si prefieres que n8n envíe, usa `webhook` e importa [`workflows/n8n-collection.json`](workflows/README.md).
 
@@ -147,12 +151,12 @@ Copia [`.env.example`](.env.example) (todas las variables están comentadas). Lo
 | `pnpm dev`                                           | Web y API en paralelo (compila `packages/*` primero)             |
 | `pnpm build` · `pnpm lint` · `pnpm format:check`     | Build, ESLint y Prettier de todo el monorepo                     |
 | `pnpm test`                                          | Jest: `shared`, `db`, `storage` y `api` (db y api usan Postgres) |
-| `pnpm pg:start` · `pnpm pg:stop`                     | Levanta / apaga el Postgres local (Docker)                       |
+| `pnpm pg:start` · `pnpm pg:stop`                     | Levanta / apaga Postgres y Redis locales (Docker)                |
 | `pnpm pg:test`                                       | Tests pgTAP: RLS, importación, pagos, cola, dashboard, seguridad |
 | `pnpm pg:reset` · `pnpm pg:demo` · `pnpm pg:migrate` | Reiniciar BD con seed · cargar demo · aplicar migraciones (Neon) |
 | `pnpm --filter @smart-collections/web e2e`           | Playwright (requiere build previo y BD recién sembrada)          |
 
-**Calidad**: 163 tests de API (incluye integración contra Postgres), 73 de `shared`, 10 de `db`, 8 de `storage`, 9 suites pgTAP (140 aserciones) y 41 pruebas e2e de Playwright que recorren el flujo completo (`apps/web/e2e/principal.spec.ts`: importar → recordar → pagar → conciliar). Todo corre en GitHub Actions ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)).
+**Calidad**: 170 tests de API (incluye integración contra Postgres y Redis), 85 de `shared`, 16 de `db`, 8 de `storage`, 10 suites pgTAP (150 aserciones) y 57 pruebas e2e de Playwright que recorren el flujo completo (`apps/web/e2e/principal.spec.ts`: importar → recordar → pagar → conciliar) y fallan ante cualquier violación de CSP. Todo corre en GitHub Actions ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)).
 
 Para correr los e2e en local:
 
