@@ -13,12 +13,12 @@ const limits = () => authLimits(Number(process.env.RATE_LIMIT_FACTOR ?? 1));
 const store = () => createPgRateLimitStore(getDb());
 
 /**
- * IP del cliente. Detrás de un proxy de confianza (`TRUST_PROXY=true`: Vercel, Railway, nginx…) se toma
+ * IP del cliente. Detrás de un proxy de confianza (`WEB_TRUST_PROXY=true`: Vercel, Railway, nginx…) se toma
  * la última IP de `X-Forwarded-For`, la que añadió ese proxy; sin él la cabecera la puede inventar
  * cualquiera, así que se ignora y todos comparten el cubo «directo» (el límite por correo sigue vigente).
  */
 export async function clientIp(): Promise<string> {
-  if (process.env.TRUST_PROXY !== "true") return "directo";
+  if (process.env.WEB_TRUST_PROXY !== "true") return "directo";
   const h = await headers();
   const forwarded = h.get("x-forwarded-for")?.split(",").at(-1)?.trim();
   return forwarded || h.get("x-real-ip")?.trim() || "desconocida";

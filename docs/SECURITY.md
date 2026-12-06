@@ -34,7 +34,7 @@ Resultado de la revisión de la Fase 10 (2026-12-05), actualizada tras la migrac
 
 - **Límite de intentos** en login, registro, «olvidé mi contraseña» y restablecimiento, guardado en Postgres (`auth.rate_limits`, función atómica `auth.rate_limit_hit`): sirve igual en serverless y con varias réplicas. Login: 30/10 min por IP y 8/10 min por correo (con el límite superado ni la contraseña correcta entra; un login correcto reinicia el del correo). Olvidé contraseña: 3 correos/10 min por dirección. Tests: `packages/db` (atomicidad), `packages/shared` (reglas) y `e2e/rate-limit.spec.ts`.
 - **Por qué propio y no el de Better Auth**: las Server Actions llaman a `auth.api.*` directamente y esa vía no pasa por su limitador (que solo ve peticiones HTTP a `/api/auth/*`).
-- **IP real**: solo con `TRUST_PROXY=true` se toma la última IP de `X-Forwarded-For` (la que añade tu proxy); sin él se ignora la cabecera (la puede inventar cualquiera) y el límite por correo sigue protegiendo cada cuenta.
+- **IP real**: solo con `WEB_TRUST_PROXY=true` se toma la última IP de `X-Forwarded-For` (la que añade tu proxy); sin él se ignora la cabecera (la puede inventar cualquiera) y el límite por correo sigue protegiendo cada cuenta.
 - **Recuperación de contraseña**: enlace de un solo uso que vence en 1 h; al cambiarla se cierran las demás sesiones; la respuesta es idéntica exista o no el correo.
 - **Verificación de correo**: se envía al registrarse; solo es obligatoria con `REQUIRE_EMAIL_VERIFICATION=true`.
 
