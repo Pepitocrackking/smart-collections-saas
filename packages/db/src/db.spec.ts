@@ -191,3 +191,16 @@ describe("límite de intentos (auth.rate_limit_hit)", () => {
     ).rejects.toBeDefined();
   });
 });
+
+describe("secretos del segundo factor (auth.two_factors)", () => {
+  it("los roles de la app no pueden leer secretos ni códigos de respaldo", async () => {
+    await expect(
+      db.withUser(OWNER_A, (tx) =>
+        tx.execute(sql`select secret, backup_codes from auth.two_factors`),
+      ),
+    ).rejects.toBeDefined();
+    await expect(
+      db.withUser(OWNER_A, (tx) => tx.execute(sql`select two_factor_enabled from auth.users`)),
+    ).rejects.toBeDefined();
+  });
+});

@@ -2,7 +2,8 @@ import "server-only";
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { nextCookies } from "better-auth/next-js";
-import { accounts, sessions, users, verifications } from "@smart-collections/db";
+import { twoFactor } from "better-auth/plugins";
+import { accounts, sessions, twoFactors, users, verifications } from "@smart-collections/db";
 import { resetPasswordMail, verifyEmailMail } from "@smart-collections/shared";
 import { getDb } from "@/lib/db";
 import { sendMailSafely } from "@/lib/mailer";
@@ -25,7 +26,13 @@ function create() {
       .filter(Boolean),
     database: drizzleAdapter(getDb().admin, {
       provider: "pg",
-      schema: { user: users, session: sessions, account: accounts, verification: verifications },
+      schema: {
+        user: users,
+        session: sessions,
+        account: accounts,
+        verification: verifications,
+        twoFactor: twoFactors,
+      },
     }),
     // Las propiedades del esquema Drizzle son snake_case (= columnas): se mapean los campos de Better Auth
     user: {
@@ -85,12 +92,40 @@ function create() {
         await sendMailSafely(verifyEmailMail(user.email, url));
       },
     },
+    rateLimit: {
+      // límite HTTP propio de Better Auth (3 por 10 s por IP y ruta en /two-factor/*): los e2e comparten IP
+      customRules: {
+        "/two-factor/*": {
+          window: 10,
+          max: 3 * Math.max(1, Math.floor(Number(process.env.RATE_LIMIT_FACTOR ?? 1)) || 1),
+        },
+      },
+    },
     advanced: {
       // los ids de auth.* son uuid (las FKs del esquema de negocio apuntan a auth.users)
       database: { generateId: () => crypto.randomUUID() },
       useSecureCookies: process.env.NODE_ENV === "production",
     },
-    plugins: [nextCookies()],
+    plugins: [
+      twoFactor({
+        issuer: "Smart Collections",
+        // 10 min para teclear el código después de acertar la contraseña
+        twoFactorCookieMaxAge: 600,
+        schema: {
+          user: { fields: { twoFactorEnabled: "two_factor_enabled" } },
+          twoFactor: {
+            fields: {
+              userId: "user_id",
+              backupCodes: "backup_codes",
+              failedVerificationCount: "failed_verification_count",
+              lockedUntil: "locked_until",
+            },
+          },
+        },
+      }),
+      // nextCookies debe ir el último: copia las cookies que fijan los demás plugins a las Server Actions
+      nextCookies(),
+    ],
   });
 }
 

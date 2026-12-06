@@ -12,6 +12,7 @@ const LINKS = [
   { href: "/dashboard/cobranza", label: "Cobranza" },
   { href: "/dashboard/importar", label: "Importar" },
   { href: "/dashboard/configuracion", label: "Configuración" },
+  { href: "/dashboard/seguridad", label: "Seguridad" },
 ];
 
 export function Sidebar({ children }: { children?: React.ReactNode }) {

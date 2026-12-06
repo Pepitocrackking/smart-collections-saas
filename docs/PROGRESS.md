@@ -4,14 +4,16 @@
 
 **Repo:** https://github.com/Pepitocrackking/smart-collections-saas · **Rama:** main
 **Fase actual:** 12 — Cuentas y endurecimiento (no depende de Neon)
-**Tarea actual:** 12.3 — HECHA · siguiente: 12.4 MFA (2FA TOTP)
+**Tarea actual:** 12.4 — HECHA · siguiente: 12.5 Rate limiting compartido (Redis opcional)
 
 ## Siguiente paso (concreto)
 
-1. **Fase 12 (en curso)**: tarea 12.4 — plugin `twoFactor` de Better Auth (`better-auth/plugins`): migración con tabla `auth.two_factors` y columna `two_factor_enabled` en `auth.users`, esquema Drizzle (`packages/db/src/schema.ts`), `twoFactorClient`-equivalente por Server Actions (la web no usa cliente de Better Auth), pantalla `/dashboard/cuenta/seguridad` (activar con QR + códigos de respaldo, desactivar con contraseña), paso de verificación TOTP en el login, e2e con un TOTP generado en el test. Ver `docs/PLAN.md` Fase 12.
+1. **Fase 12 (en curso)**: tarea 12.5 — `@nestjs/throttler` del API (`apps/api/src/portal`, `dunning`) hoy guarda los contadores en memoria: añadir almacenamiento Redis opcional (`REDIS_URL`; sin ella, memoria como ahora), `ioredis` + storage propio compatible con `ThrottlerStorage`, tests con un Redis real en Docker (servicio en `docker-compose.yml` y en el CI de `.github/workflows/ci.yml`), y documentarlo en DEPLOY/.env.example. Ver `docs/PLAN.md` Fase 12.
 2. **Tú (Neon real, pendiente aparte)**: crea el proyecto en Neon, pon la cadena _pooled_ en `DATABASE_URL` y corre `pnpm pg:migrate` (ver `docs/DEPLOY.md` §1); luego `pnpm pg:seed` y los e2e contra esa base.
 
 ## Último avance
+
+2026-12-05 — **Tarea 12.4**: verificación en dos pasos (TOTP) con el plugin `twoFactor` de Better Auth. Migración `…015` (`auth.users.two_factor_enabled`, `auth.two_factors` con secreto y códigos de respaldo **cifrados** por Better Auth, sin acceso para los roles de la app), esquema Drizzle, `/dashboard/seguridad` (activar con QR generado en el servidor + clave manual + 10 códigos de respaldo, regenerar códigos y desactivar, ambos con contraseña), paso `/login/2fa` (código de la app o de respaldo) y enlace «Seguridad» en el menú; aviso a los propietarios sin 2FA. **Trampa de Next resuelta**: activar/desactivar reemplaza la sesión, y desde una Server Action Next re-pinta con la cookie vieja (ya borrada) y rebota a /login; por eso esas dos llamadas van por `fetch` del navegador a `/api/auth/*` (`lib/auth-http.ts`) y el estado del panel vive en el cliente. Bloqueos de Better Auth: 5 intentos por desafío y 10 fallos → cuenta bloqueada 15 min; `/two-factor/*` limitado a 3/10 s por IP (escala con `RATE_LIMIT_FACTOR` en e2e). Verificado: 3 e2e nuevos (`two-factor.spec.ts`, con TOTP RFC 6238 generado en el test: activar con código malo y bueno, login en dos pasos, código de respaldo de un solo uso, desactivar con contraseña), 16 tests db, 150 pgTAP, 53 e2e, lint, prettier, build.
 
 2026-12-05 — **Tarea 12.3**: rotación del token público. Migración `…014`: `rotate_invoice_token(p_invoice)` (owner/admin, bloquea la fila, token nuevo de 64 hex, evento `token_rotated` sin guardar ningún token), el trigger `invoices_immutable_fields` ahora solo deja cambiar `public_token` a quien no sea un rol de la app (dentro de la función `security definer` el usuario es el propietario; el UPDATE directo sigue dando «public_token no se puede modificar»). Web: botón «Regenerar enlace» con confirmación (avisa que los ya enviados dejan de funcionar) y línea en el historial. Verificado: 10 asserts pgTAP nuevos (`rotate_token.test.sql`; viewer, otra org y anon rechazados), 85 shared, 2 e2e nuevos (`token.spec.ts`: el enlace viejo da 404 en la API y «Enlace no válido» en el portal), 150 pgTAP, 50 e2e, lint, prettier, build.
 
@@ -66,7 +68,7 @@
 - [x] 12.1 Recuperación de contraseña y verificación de correo (mailer web, Better Auth)
 - [x] 12.2 Límite de intentos de login / registro / recuperación
 - [x] 12.3 Rotación del token público de una factura
-- [ ] 12.4 MFA (2FA TOTP)
+- [x] 12.4 MFA (2FA TOTP)
 - [ ] 12.5 Rate limiting compartido (Redis opcional)
 - [ ] 12.6 CSP con nonce (Report-Only → enforcing)
 - [ ] 12.7 Cierre: docs, tag `fase-12`, `v2.1.0`

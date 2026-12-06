@@ -33,8 +33,22 @@ export const users = authSchema.table("users", {
   email: text("email").notNull().unique(),
   email_verified: boolean("email_verified").notNull().default(false),
   image: text("image"),
+  two_factor_enabled: boolean("two_factor_enabled").notNull().default(false),
   created_at: tsDate("created_at").notNull().defaultNow(),
   updated_at: tsDate("updated_at").notNull().defaultNow(),
+});
+
+/** Secreto TOTP y códigos de respaldo (cifrados por Better Auth) del segundo factor. */
+export const twoFactors = authSchema.table("two_factors", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  user_id: uuid("user_id")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  secret: text("secret").notNull(),
+  backup_codes: text("backup_codes").notNull(),
+  verified: boolean("verified").notNull().default(true),
+  failed_verification_count: integer("failed_verification_count").notNull().default(0),
+  locked_until: tsDate("locked_until"),
 });
 
 export const sessions = authSchema.table("sessions", {

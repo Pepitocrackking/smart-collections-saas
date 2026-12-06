@@ -35,6 +35,7 @@ Resultado de la revisión de la Fase 10 (2026-12-05), actualizada tras la migrac
 - **Límite de intentos** en login, registro, «olvidé mi contraseña» y restablecimiento, guardado en Postgres (`auth.rate_limits`, función atómica `auth.rate_limit_hit`): sirve igual en serverless y con varias réplicas. Login: 30/10 min por IP y 8/10 min por correo (con el límite superado ni la contraseña correcta entra; un login correcto reinicia el del correo). Olvidé contraseña: 3 correos/10 min por dirección. Tests: `packages/db` (atomicidad), `packages/shared` (reglas) y `e2e/rate-limit.spec.ts`.
 - **Por qué propio y no el de Better Auth**: las Server Actions llaman a `auth.api.*` directamente y esa vía no pasa por su limitador (que solo ve peticiones HTTP a `/api/auth/*`).
 - **IP real**: solo con `WEB_TRUST_PROXY=true` se toma la última IP de `X-Forwarded-For` (la que añade tu proxy); sin él se ignora la cabecera (la puede inventar cualquiera) y el límite por correo sigue protegiendo cada cuenta.
+- **Verificación en dos pasos (TOTP)**, opcional para cualquiera y recomendada a los `owner` (aviso en `/dashboard/seguridad`). El secreto y los 10 códigos de respaldo se guardan **cifrados** con `BETTER_AUTH_SECRET` en `auth.two_factors` (inaccesible para los roles de la app); cada código de respaldo sirve una vez. Con 2FA activo, la contraseña correcta no crea sesión: deja un desafío de 10 min; 5 fallos matan el desafío y 10 fallos seguidos bloquean la verificación de esa cuenta 15 min. Desactivarlo o generar códigos nuevos exige la contraseña. Tests: `e2e/two-factor.spec.ts`.
 - **Recuperación de contraseña**: enlace de un solo uso que vence en 1 h; al cambiarla se cierran las demás sesiones; la respuesta es idéntica exista o no el correo.
 - **Verificación de correo**: se envía al registrarse; solo es obligatoria con `REQUIRE_EMAIL_VERIFICATION=true`.
 
@@ -85,7 +86,7 @@ Resultado de la revisión de la Fase 10 (2026-12-05), actualizada tras la migrac
 1. **CSP con nonce** para la web (requiere middleware que genere el nonce por petición).
 2. **Rate limiting compartido** (Redis): el actual vive en memoria del proceso; con varias réplicas del API cada una cuenta aparte.
 3. ~~Rotación del token público~~ — **hecho en la Fase 12.3**: «Regenerar enlace» en el detalle de la factura (`rotate_invoice_token`, owner/admin, queda en el historial; el UPDATE directo sigue prohibido).
-4. **MFA** para `owner` (Better Auth tiene plugin de 2FA). _Hecho en la Fase 12.1: recuperación de contraseña y verificación de correo (obligatoria solo con `REQUIRE_EMAIL_VERIFICATION=true`)._
+4. ~~MFA~~ — **hecho en la Fase 12.4** (TOTP + códigos de respaldo); falta, si se quiere, exigirlo a los `owner`.
 5. ~~Limitar intentos de login~~ — **hecho en la Fase 12.2** (ver «Autenticación» arriba).
 6. Escaneo antivirus de comprobantes si se aceptan de público no confiable a gran escala.
 

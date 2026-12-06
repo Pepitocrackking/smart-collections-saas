@@ -27,14 +27,18 @@ export async function loginAction(_prev: FormState, formData: FormData): Promise
   const blocked = await limitLogin(parsed.data.email);
   if (blocked) return { message: blocked, values: { email: parsed.data.email } };
 
+  let twoFactor = false;
   try {
-    await getAuth().api.signInEmail({ body: parsed.data, headers: await headers() });
+    const res = await getAuth().api.signInEmail({ body: parsed.data, headers: await headers() });
+    // con 2FA activo no hay sesión todavía: Better Auth deja una cookie de desafío y pide el código
+    twoFactor = "twoFactorRedirect" in res && Boolean(res.twoFactorRedirect);
   } catch (e) {
     if (e instanceof APIError) {
       return { message: "Correo o contraseña incorrectos.", values: { email: parsed.data.email } };
     }
     throw e;
   }
+  if (twoFactor) redirect("/login/2fa");
   await clearLoginLimit(parsed.data.email);
   redirect("/dashboard");
 }
