@@ -4,14 +4,16 @@
 
 **Repo:** https://github.com/Pepitocrackking/smart-collections-saas · **Rama:** main
 **Fase actual:** 12 — Cuentas y endurecimiento (no depende de Neon)
-**Tarea actual:** 12.4 — HECHA · siguiente: 12.5 Rate limiting compartido (Redis opcional)
+**Tarea actual:** 12.5 — HECHA · siguiente: 12.6 CSP con nonce
 
 ## Siguiente paso (concreto)
 
-1. **Fase 12 (en curso)**: tarea 12.5 — `@nestjs/throttler` del API (`apps/api/src/portal`, `dunning`) hoy guarda los contadores en memoria: añadir almacenamiento Redis opcional (`REDIS_URL`; sin ella, memoria como ahora), `ioredis` + storage propio compatible con `ThrottlerStorage`, tests con un Redis real en Docker (servicio en `docker-compose.yml` y en el CI de `.github/workflows/ci.yml`), y documentarlo en DEPLOY/.env.example. Ver `docs/PLAN.md` Fase 12.
+1. **Fase 12 (en curso)**: tarea 12.6 — CSP con nonce en `apps/web/src/proxy.ts` (generar nonce por petición, cabecera `Content-Security-Policy-Report-Only` con `script-src 'nonce-…' 'strict-dynamic'`, pasar el nonce a Next con la cabecera `x-nonce`); primero en modo Report-Only, comprobar con los e2e que no hay violaciones (escuchar `securitypolicyviolation` en Playwright) y entonces pasar a enforcing. Cuidado: el portal `/pay/*` se incrusta como iframe en el simulador (`frame-ancestors 'self'`), Recharts usa estilos en línea (`style-src 'unsafe-inline'`), y las páginas estáticas no admiten nonce (hay que forzarlas a dinámicas). Ver `docs/PLAN.md` Fase 12.
 2. **Tú (Neon real, pendiente aparte)**: crea el proyecto en Neon, pon la cadena _pooled_ en `DATABASE_URL` y corre `pnpm pg:migrate` (ver `docs/DEPLOY.md` §1); luego `pnpm pg:seed` y los e2e contra esa base.
 
 ## Último avance
+
+2026-12-05 — **Tarea 12.5**: rate limiting compartido. `apps/api/src/portal/redis-throttler-storage.ts`: `ThrottlerStorage` sobre Redis (`ioredis`, un script Lua atómico: ventana fija + bloqueo), activado solo con `REDIS_URL` (sin ella, memoria como antes), compartido por los módulos del portal y de cobranza (`forRootAsync`); si Redis cae, avisa y degrada a memoria en vez de tumbar el portal. `db/docker-compose.yml` levanta además Redis (`pnpm pg:start`, puerto 56379; el CI lo hereda). Verificado: 7 tests nuevos contra Redis real (cuenta/bloqueo, claves independientes, vencimiento, 50 intentos simultáneos desde 2 réplicas suman exactamente 50, degradación a memoria, y **dos instancias Nest reales comparten el límite: 3 peticiones pasan, la 4.ª es 429 aunque alterne réplicas**); con el API real y `REDIS_URL`: 30 respuestas 200 y luego 429, claves hasheadas en Redis (el token no aparece). 170 tests api, lint, prettier, typecheck. DEPLOY, `.env.example` y `docker-compose.yml` actualizados (también las variables de correo y `WEB_TRUST_PROXY` de las tareas anteriores).
 
 2026-12-05 — **Tarea 12.4**: verificación en dos pasos (TOTP) con el plugin `twoFactor` de Better Auth. Migración `…015` (`auth.users.two_factor_enabled`, `auth.two_factors` con secreto y códigos de respaldo **cifrados** por Better Auth, sin acceso para los roles de la app), esquema Drizzle, `/dashboard/seguridad` (activar con QR generado en el servidor + clave manual + 10 códigos de respaldo, regenerar códigos y desactivar, ambos con contraseña), paso `/login/2fa` (código de la app o de respaldo) y enlace «Seguridad» en el menú; aviso a los propietarios sin 2FA. **Trampa de Next resuelta**: activar/desactivar reemplaza la sesión, y desde una Server Action Next re-pinta con la cookie vieja (ya borrada) y rebota a /login; por eso esas dos llamadas van por `fetch` del navegador a `/api/auth/*` (`lib/auth-http.ts`) y el estado del panel vive en el cliente. Bloqueos de Better Auth: 5 intentos por desafío y 10 fallos → cuenta bloqueada 15 min; `/two-factor/*` limitado a 3/10 s por IP (escala con `RATE_LIMIT_FACTOR` en e2e). Verificado: 3 e2e nuevos (`two-factor.spec.ts`, con TOTP RFC 6238 generado en el test: activar con código malo y bueno, login en dos pasos, código de respaldo de un solo uso, desactivar con contraseña), 16 tests db, 150 pgTAP, 53 e2e, lint, prettier, build.
 
@@ -69,7 +71,7 @@
 - [x] 12.2 Límite de intentos de login / registro / recuperación
 - [x] 12.3 Rotación del token público de una factura
 - [x] 12.4 MFA (2FA TOTP)
-- [ ] 12.5 Rate limiting compartido (Redis opcional)
+- [x] 12.5 Rate limiting compartido (Redis opcional)
 - [ ] 12.6 CSP con nonce (Report-Only → enforcing)
 - [ ] 12.7 Cierre: docs, tag `fase-12`, `v2.1.0`
 
@@ -80,12 +82,12 @@ pnpm install
 pnpm lint          # eslint
 pnpm format:check  # prettier
 pnpm --filter @smart-collections/api dev   # API en :4000
-pnpm --filter @smart-collections/api test   # 163 tests (necesita pg:start)
+pnpm --filter @smart-collections/api test   # 170 tests (necesita pg:start: Postgres y Redis)
 pnpm --filter @smart-collections/shared test   # 73 tests
 pnpm --filter @smart-collections/api examples:xlsx   # regenera examples/facturas-excel.xlsx
 pnpm --filter @smart-collections/web dev   # web en :3000
 pnpm dev           # build de packages/* + api y web en paralelo
-pnpm pg:start      # (Fase 11) Postgres 17 + pgTAP en Docker, puerto 55432
+pnpm pg:start      # (Fase 11) Postgres 17 + pgTAP en Docker (puerto 55432) y, desde la 12.5, Redis (56379)
 pnpm pg:reset      # recrea la base: migraciones + seed
 pnpm pg:test       # pgTAP (150 aserciones)
 # e2e: RATE_LIMIT_FACTOR=1000 solo relaja los límites por IP (lo pone playwright.config.ts)

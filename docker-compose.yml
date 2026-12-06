@@ -33,6 +33,8 @@ services:
       BCV_RATE_API_URL: ${BCV_RATE_API_URL:-https://ve.dolarapi.com/v1/dolares/oficial}
       DUNNING_CRON: ${DUNNING_CRON:-0 8 * * *}
       CRON_SECRET: ${CRON_SECRET:-}
+      # rate limiting compartido entre réplicas (opcional; sin él, memoria del proceso)
+      REDIS_URL: ${REDIS_URL:-}
     ports:
       - "4000:4000"
     volumes:
@@ -54,6 +56,11 @@ services:
       BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?define BETTER_AUTH_SECRET (pnpm setup:env)}
       BETTER_AUTH_URL: ${BETTER_AUTH_URL:-http://localhost:3000}
       NEXT_PUBLIC_APP_URL: ${APP_URL:-http://localhost:3000}
+      MAIL_PROVIDER: ${MAIL_PROVIDER:-simulated}
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
+      RESEND_FROM: ${RESEND_FROM:-}
+      REQUIRE_EMAIL_VERIFICATION: ${REQUIRE_EMAIL_VERIFICATION:-false}
+      WEB_TRUST_PROXY: ${WEB_TRUST_PROXY:-false}
     ports:
       - "3000:3000"
     volumes:

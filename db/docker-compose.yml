@@ -1,4 +1,4 @@
-# Postgres local para desarrollo, tests y CI. Uso: pnpm pg:start
+# Postgres local (+ Redis para los tests del rate limit compartido) para desarrollo y CI. Uso: pnpm pg:start
 name: smart-collections-db
 services:
   db:
@@ -17,5 +17,15 @@ services:
       interval: 3s
       timeout: 3s
       retries: 30
+  redis:
+    image: redis:7-alpine
+    container_name: smart-collections-redis
+    ports:
+      - "56379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
 volumes:
   dbdata:

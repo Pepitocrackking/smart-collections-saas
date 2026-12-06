@@ -55,6 +55,7 @@ Variables (las mismas en API **y** web): `STORAGE_DRIVER=s3`, `S3_BUCKET`, `S3_E
    | `CRON_SECRET`                                                  | Una cadena larga aleatoria (`openssl rand -hex 32`)                              |
    | `DUNNING_CRON`                                                 | `0 8 * * *` (hora de Caracas) o `off` si usarás un scheduler externo             |
    | `TRUST_PROXY`                                                  | Ver la nota de abajo                                                             |
+   | `REDIS_URL`                                                    | Opcional: `redis://…` para compartir el rate limiting entre réplicas (ver abajo) |
    | `MESSAGING_WHATSAPP_PROVIDER` / `MESSAGING_EMAIL_PROVIDER`     | `simulated` (por defecto), `evolution`/`resend` o `webhook`                      |
    | `EVOLUTION_API_URL`, `EVOLUTION_API_KEY`, `EVOLUTION_INSTANCE` | Solo con `evolution`                                                             |
    | `RESEND_API_KEY`, `RESEND_FROM`                                | Solo con `resend` (el dominio del remitente debe estar verificado en Resend)     |
@@ -65,6 +66,8 @@ Variables (las mismas en API **y** web): `STORAGE_DRIVER=s3`, `S3_BUCKET`, `S3_E
 
 - Si el API **no** es público (red privada de Railway entre web y API): déjalo por defecto.
 - Si el API es público y la web (Vercel) la llama por Internet: usa `TRUST_PROXY=2` (borde de Railway + Vercel). Un atacante que llame **directo** al API podría falsear su IP, pero seguirá limitado por token (30/min por factura y 10 reportes/hora), que es la protección que no depende de la IP.
+
+**Rate limiting compartido (opcional, `REDIS_URL`).** Por defecto los contadores del portal y de `/dunning/*` viven en la memoria de cada proceso: con **una** réplica no hace falta nada, pero con N réplicas el límite real sería N veces mayor. Si escalas, añade un Redis (Railway Redis, Upstash…) y pon su URL en `REDIS_URL`: todas las réplicas pasan a compartir el mismo contador (ventana fija, un script Lua atómico; las claves van hasheadas, no contienen el token). Si Redis se cae, el API **no se detiene**: avisa en el log y vuelve a la memoria local hasta que Redis responda. Para probarlo en local, `pnpm pg:start` ya levanta uno en el puerto 56379.
 
 **Scheduler externo (opcional).** Si tu host duerme los contenedores inactivos, pon `DUNNING_CRON=off` y programa una llamada diaria (GitHub Actions `schedule`, cron-job.org, Railway Cron):
 
@@ -79,16 +82,20 @@ curl -fsS -X POST https://<api>/dunning/run-all -H "X-Cron-Secret: $CRON_SECRET"
    _Build Command_: `cd ../.. && pnpm --filter "./packages/*" build && pnpm --filter @smart-collections/web build`
 3. Variables de entorno (las `NEXT_PUBLIC_*` se incrustan **al compilar**: si las cambias, vuelve a desplegar):
 
-   | Variable                  | Valor                                                                           |
-   | ------------------------- | ------------------------------------------------------------------------------- |
-   | `DATABASE_URL`            | La cadena **pooled** de Neon (cada función serverless abre pocas conexiones)    |
-   | `DATABASE_POOL_MAX`       | `3` (opcional: en serverless conviene un pool pequeño; el pooler multiplexa)    |
-   | `BETTER_AUTH_SECRET`      | `openssl rand -base64 32` (firma las sesiones; **no la cambies** sin necesidad) |
-   | `BETTER_AUTH_URL`         | `https://cobranza.tudominio.com`                                                |
-   | `NEXT_PUBLIC_API_URL`     | `https://<api>` (URL pública del API)                                           |
-   | `API_INTERNAL_URL`        | `https://<api>` (en Vercel no hay red interna: el mismo URL público)            |
-   | `NEXT_PUBLIC_APP_URL`     | `https://cobranza.tudominio.com`                                                |
-   | `STORAGE_DRIVER` y `S3_*` | Ver paso 2 (la web solo firma URLs de lectura)                                  |
+   | Variable                        | Valor                                                                                                                   |
+   | ------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+   | `DATABASE_URL`                  | La cadena **pooled** de Neon (cada función serverless abre pocas conexiones)                                            |
+   | `DATABASE_POOL_MAX`             | `3` (opcional: en serverless conviene un pool pequeño; el pooler multiplexa)                                            |
+   | `BETTER_AUTH_SECRET`            | `openssl rand -base64 32` (firma las sesiones; **no la cambies** sin necesidad)                                         |
+   | `BETTER_AUTH_URL`               | `https://cobranza.tudominio.com`                                                                                        |
+   | `NEXT_PUBLIC_API_URL`           | `https://<api>` (URL pública del API)                                                                                   |
+   | `API_INTERNAL_URL`              | `https://<api>` (en Vercel no hay red interna: el mismo URL público)                                                    |
+   | `NEXT_PUBLIC_APP_URL`           | `https://cobranza.tudominio.com`                                                                                        |
+   | `STORAGE_DRIVER` y `S3_*`       | Ver paso 2 (la web solo firma URLs de lectura)                                                                          |
+   | `MAIL_PROVIDER`                 | `resend` para enviar de verdad la recuperación de contraseña y la verificación (por defecto `simulated`: no envía nada) |
+   | `RESEND_API_KEY`, `RESEND_FROM` | Con `MAIL_PROVIDER=resend` (el dominio del remitente debe estar verificado)                                             |
+   | `WEB_TRUST_PROXY`               | `true` en Vercel: usa la IP de `X-Forwarded-For` para limitar los intentos de login                                     |
+   | `REQUIRE_EMAIL_VERIFICATION`    | `true` para exigir el correo verificado antes de entrar (por defecto `false`; requiere `MAIL_PROVIDER=resend`)          |
 
 4. Despliega y asigna tu dominio. Actualiza `WEB_ORIGIN`/`APP_URL` del API y `BETTER_AUTH_URL` si el dominio cambió.
 
@@ -101,6 +108,8 @@ curl -fsS -X POST https://<api>/dunning/run-all -H "X-Cron-Secret: $CRON_SECRET"
 - [ ] Abre un enlace `/pay/<token>`, reporta un pago con comprobante y apruébalo en **Pagos** (prueba R2 y las URLs firmadas).
 - [ ] Con el panel abierto, el aviso de un pago nuevo llega en unos 4 segundos (sondeo; no hay Realtime).
 - [ ] **Ejecutar ahora** deja los envíos en el historial (modo simulado) y, con proveedores reales, llegan de verdad.
+- [ ] «¿Olvidaste tu contraseña?» te llega por correo (con `MAIL_PROVIDER=resend`) y el enlace permite elegir una nueva.
+- [ ] En **Seguridad** activas la verificación en dos pasos, cierras sesión y entras con el código de tu app.
 - [ ] Revisa la lista de [SECURITY.md](SECURITY.md): secretos no expuestos, `Demo1234!` inexistente en producción.
 
 ## Docker Compose (alternativa autoalojada)

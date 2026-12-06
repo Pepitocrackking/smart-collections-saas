@@ -84,7 +84,7 @@ Resultado de la revisión de la Fase 10 (2026-12-05), actualizada tras la migrac
 ## Mejoras conocidas (fuera de la v1.0)
 
 1. **CSP con nonce** para la web (requiere middleware que genere el nonce por petición).
-2. **Rate limiting compartido** (Redis): el actual vive en memoria del proceso; con varias réplicas del API cada una cuenta aparte.
+2. ~~Rate limiting compartido~~ — **hecho en la Fase 12.5**: con `REDIS_URL` todas las réplicas del API comparten los contadores (si Redis cae se degrada a memoria y se avisa en el log). Los intentos de login de la web ya iban a Postgres desde la 12.2.
 3. ~~Rotación del token público~~ — **hecho en la Fase 12.3**: «Regenerar enlace» en el detalle de la factura (`rotate_invoice_token`, owner/admin, queda en el historial; el UPDATE directo sigue prohibido).
 4. ~~MFA~~ — **hecho en la Fase 12.4** (TOTP + códigos de respaldo); falta, si se quiere, exigirlo a los `owner`.
 5. ~~Limitar intentos de login~~ — **hecho en la Fase 12.2** (ver «Autenticación» arriba).
