@@ -4,14 +4,16 @@
 
 **Repo:** https://github.com/Pepitocrackking/smart-collections-saas · **Rama:** main
 **Fase actual:** 12 — Cuentas y endurecimiento (no depende de Neon)
-**Tarea actual:** 12.2 — HECHA · siguiente: 12.3 Rotación del token público
+**Tarea actual:** 12.3 — HECHA · siguiente: 12.4 MFA (2FA TOTP)
 
 ## Siguiente paso (concreto)
 
-1. **Fase 12 (en curso)**: tarea 12.3 — migración `20261205000014`: función `rotate_invoice_token(p_invoice)` (owner/admin, genera token nuevo de 64 hex, deja evento en `invoice_events`; hoy el token es inmutable por trigger `invoices_immutable_fields`, hay que permitir el cambio solo desde esa función), pgTAP, botón «Regenerar enlace» en el detalle de factura y e2e (el enlace viejo da «Enlace no válido»). Ver `docs/PLAN.md` Fase 12.
+1. **Fase 12 (en curso)**: tarea 12.4 — plugin `twoFactor` de Better Auth (`better-auth/plugins`): migración con tabla `auth.two_factors` y columna `two_factor_enabled` en `auth.users`, esquema Drizzle (`packages/db/src/schema.ts`), `twoFactorClient`-equivalente por Server Actions (la web no usa cliente de Better Auth), pantalla `/dashboard/cuenta/seguridad` (activar con QR + códigos de respaldo, desactivar con contraseña), paso de verificación TOTP en el login, e2e con un TOTP generado en el test. Ver `docs/PLAN.md` Fase 12.
 2. **Tú (Neon real, pendiente aparte)**: crea el proyecto en Neon, pon la cadena _pooled_ en `DATABASE_URL` y corre `pnpm pg:migrate` (ver `docs/DEPLOY.md` §1); luego `pnpm pg:seed` y los e2e contra esa base.
 
 ## Último avance
+
+2026-12-05 — **Tarea 12.3**: rotación del token público. Migración `…014`: `rotate_invoice_token(p_invoice)` (owner/admin, bloquea la fila, token nuevo de 64 hex, evento `token_rotated` sin guardar ningún token), el trigger `invoices_immutable_fields` ahora solo deja cambiar `public_token` a quien no sea un rol de la app (dentro de la función `security definer` el usuario es el propietario; el UPDATE directo sigue dando «public_token no se puede modificar»). Web: botón «Regenerar enlace» con confirmación (avisa que los ya enviados dejan de funcionar) y línea en el historial. Verificado: 10 asserts pgTAP nuevos (`rotate_token.test.sql`; viewer, otra org y anon rechazados), 85 shared, 2 e2e nuevos (`token.spec.ts`: el enlace viejo da 404 en la API y «Enlace no válido» en el portal), 150 pgTAP, 50 e2e, lint, prettier, build.
 
 2026-12-05 — **Tarea 12.2**: límite de intentos de autenticación. Hallazgo: las Server Actions llaman a `auth.api.*` directamente, así que el rate limit propio de Better Auth (solo HTTP) **no las protegía**. Ahora: migración `…013` (`auth.rate_limits` + `auth.rate_limit_hit/reset/prune`, upsert atómico, sin acceso para los roles de la app), `createPgRateLimitStore` en `packages/db`, `checkRateLimits`/`authLimits` en `packages/shared`, `apps/web/src/lib/auth-limits.ts`. Reglas: login 30/10 min por IP y **8/10 min por correo** (un login correcto reinicia el del correo; con el límite superado ni la contraseña correcta entra), registro 10/h por IP, «olvidé mi contraseña» 10/10 min por IP y 3/10 min por correo (superado, responde igual pero no envía correo), reset 10/10 min por IP. IP real solo con `WEB_TRUST_PROXY=true`. Verificado: 15 tests db (atomicidad con 20 intentos simultáneos), 84 shared, 163 api, 140 pgTAP, 3 e2e nuevos (`rate-limit.spec.ts`), 48 e2e en total, lint, prettier, build.
 
@@ -63,7 +65,7 @@
 
 - [x] 12.1 Recuperación de contraseña y verificación de correo (mailer web, Better Auth)
 - [x] 12.2 Límite de intentos de login / registro / recuperación
-- [ ] 12.3 Rotación del token público de una factura
+- [x] 12.3 Rotación del token público de una factura
 - [ ] 12.4 MFA (2FA TOTP)
 - [ ] 12.5 Rate limiting compartido (Redis opcional)
 - [ ] 12.6 CSP con nonce (Report-Only → enforcing)
@@ -83,7 +85,7 @@ pnpm --filter @smart-collections/web dev   # web en :3000
 pnpm dev           # build de packages/* + api y web en paralelo
 pnpm pg:start      # (Fase 11) Postgres 17 + pgTAP en Docker, puerto 55432
 pnpm pg:reset      # recrea la base: migraciones + seed
-pnpm pg:test       # pgTAP (140 aserciones)
+pnpm pg:test       # pgTAP (150 aserciones)
 # e2e: RATE_LIMIT_FACTOR=1000 solo relaja los límites por IP (lo pone playwright.config.ts)
 pnpm pg:demo       # datos demo (org «Ferretería Industrial El Ávila»: presentacion@smartcollections.test / Demo1234!)
 pnpm setup:env     # genera apps/web/.env.local, apps/api/.env y .env apuntando al Postgres local (--force para sobrescribir)

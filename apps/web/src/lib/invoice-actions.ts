@@ -3,7 +3,7 @@
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { invoiceInputSchema } from "@smart-collections/shared";
-import { eq, invoices, pgError } from "@smart-collections/db";
+import { eq, invoices, pgError, sql } from "@smart-collections/db";
 import { parseForm, type FormState } from "@/lib/forms";
 import { canWrite, requireOrg } from "@/lib/org";
 
@@ -113,4 +113,13 @@ export async function deleteInvoiceAction(id: string) {
   await run((tx) => tx.delete(invoices).where(eq(invoices.id, id)));
   revalidatePath("/dashboard", "layout");
   redirect("/dashboard/facturas");
+}
+
+/** Genera un enlace de pago nuevo: el anterior (también los ya enviados por WhatsApp o correo) deja de funcionar. */
+export async function rotateInvoiceTokenAction(id: string) {
+  const { run, role } = await requireOrg();
+  // la base lo exige también (owner/admin); aquí solo se evita la llamada inútil de un viewer
+  if (!canWrite(role)) return;
+  await run((tx) => tx.execute(sql`select public.rotate_invoice_token(${id}::uuid)`));
+  revalidatePath("/dashboard", "layout");
 }

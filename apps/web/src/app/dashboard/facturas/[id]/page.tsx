@@ -9,6 +9,7 @@ import { Card, PageHeader, StatusBadge } from "@/components/ui/misc";
 import {
   deleteInvoiceAction,
   markInvoicePaidAction,
+  rotateInvoiceTokenAction,
   updateInvoiceAction,
 } from "@/lib/invoice-actions";
 import { isUuid } from "@/lib/ids";
@@ -72,7 +73,19 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
               El cliente verá su factura y podrá reportar el pago sin crear cuenta.
             </p>
             <p className="mb-3 break-all rounded bg-slate-50 p-2 text-xs text-slate-700">{link}</p>
-            <CopyButton text={link} />
+            <div className="flex flex-wrap items-center gap-3">
+              <CopyButton text={link} />
+              {writable && (
+                <form action={rotateInvoiceTokenAction.bind(null, id)}>
+                  <ConfirmButton
+                    message="¿Generar un enlace nuevo? El actual y los que ya enviaste dejarán de funcionar."
+                    className="rounded-md border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
+                  >
+                    Regenerar enlace
+                  </ConfirmButton>
+                </form>
+              )}
+            </div>
           </Card>
           <InvoiceHistory invoiceId={id} />
           {writable && invoice.status !== "paid" && (

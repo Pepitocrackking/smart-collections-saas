@@ -16,6 +16,7 @@ const DOT: Record<string, string> = {
   payment_reported: "bg-amber-500",
   payment_approved: "bg-emerald-500",
   payment_rejected: "bg-red-500",
+  token_rotated: "bg-violet-500",
   message: "bg-indigo-500",
 };
 

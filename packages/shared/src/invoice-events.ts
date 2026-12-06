@@ -5,7 +5,8 @@ export type InvoiceEventKind =
   | "status_changed"
   | "payment_reported"
   | "payment_approved"
-  | "payment_rejected";
+  | "payment_rejected"
+  | "token_rotated";
 
 const STATUS_LABEL: Record<InvoiceStatus, string> = {
   pending: "Pendiente",
@@ -60,6 +61,11 @@ export function describeInvoiceEvent(
       return {
         title: `${who(actorEmail)} rechazó el pago ref. ${String(data.reference)}`,
         detail: data.note ? `Motivo: ${String(data.note)}` : undefined,
+      };
+    case "token_rotated":
+      return {
+        title: `${who(actorEmail)} regeneró el enlace de pago`,
+        detail: "El enlace anterior dejó de funcionar.",
       };
     default:
       return { title: String(kind) };

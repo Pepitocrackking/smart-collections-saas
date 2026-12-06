@@ -33,4 +33,10 @@ describe("describeInvoiceEvent", () => {
       describeInvoiceEvent("invoice_created", { amount_usd: 9, status: "pending" }).title,
     ).toBe("El sistema creó la factura");
   });
+
+  it("describe la rotación del enlace sin mostrar ningún token", () => {
+    const r = describeInvoiceEvent("token_rotated", {}, "dueno@x.co");
+    expect(r.title).toBe("dueno@x.co regeneró el enlace de pago");
+    expect(r.detail).toBe("El enlace anterior dejó de funcionar.");
+  });
 });
