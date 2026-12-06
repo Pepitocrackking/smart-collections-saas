@@ -56,3 +56,59 @@ export async function logoutAction() {
   await getAuth().api.signOut({ headers: await headers() });
   redirect("/login");
 }
+
+const emailSchema = z.object({
+  email: z.string({ error: "Requerido" }).trim().email("Correo inválido"),
+});
+
+/** Siempre responde lo mismo exista o no la cuenta, para no revelar qué correos están registrados. */
+export async function forgotPasswordAction(
+  _prev: FormState,
+  formData: FormData,
+): Promise<FormState> {
+  const parsed = parseForm(emailSchema, formData);
+  if (parsed.error) return parsed.error;
+  try {
+    await getAuth().api.requestPasswordReset({
+      body: { email: parsed.data.email, redirectTo: "/reset-password" },
+      headers: await headers(),
+    });
+  } catch (e) {
+    if (!(e instanceof APIError)) throw e;
+  }
+  return {
+    ok: true,
+    message: "Si el correo tiene una cuenta, te enviamos un enlace para restablecer la contraseña.",
+  };
+}
+
+const resetSchema = z
+  .object({
+    token: z.string({ error: "El enlace no es válido" }).min(1, "El enlace no es válido"),
+    password: z.string({ error: "Requerido" }).min(8, "Mínimo 8 caracteres").max(72),
+    confirm: z.string({ error: "Repite la contraseña" }),
+  })
+  .refine((v) => v.password === v.confirm, {
+    path: ["confirm"],
+    message: "Las contraseñas no coinciden",
+  });
+
+export async function resetPasswordAction(
+  _prev: FormState,
+  formData: FormData,
+): Promise<FormState> {
+  const parsed = parseForm(resetSchema, formData);
+  if (parsed.error) return { ...parsed.error, values: {} };
+  try {
+    await getAuth().api.resetPassword({
+      body: { newPassword: parsed.data.password, token: parsed.data.token },
+      headers: await headers(),
+    });
+  } catch (e) {
+    if (e instanceof APIError) {
+      return { message: "El enlace venció o ya se usó. Pide uno nuevo." };
+    }
+    throw e;
+  }
+  redirect("/login?reset=ok");
+}

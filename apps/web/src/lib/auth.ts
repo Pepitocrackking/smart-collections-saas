@@ -3,7 +3,9 @@ import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { nextCookies } from "better-auth/next-js";
 import { accounts, sessions, users, verifications } from "@smart-collections/db";
+import { resetPasswordMail, verifyEmailMail } from "@smart-collections/shared";
 import { getDb } from "@/lib/db";
+import { sendMailSafely } from "@/lib/mailer";
 
 const g = globalThis as unknown as { __scAuth?: ReturnType<typeof create> };
 
@@ -67,7 +69,21 @@ function create() {
       autoSignIn: true,
       minPasswordLength: 8,
       maxPasswordLength: 72,
-      requireEmailVerification: false,
+      // por defecto no se exige: hay cuentas existentes sin verificar (ver DECISIONS, fase 12)
+      requireEmailVerification: process.env.REQUIRE_EMAIL_VERIFICATION === "true",
+      resetPasswordTokenExpiresIn: 60 * 60,
+      // al cambiar la contraseña se cierran las demás sesiones (si alguien la robó, pierde el acceso)
+      revokeSessionsOnPasswordReset: true,
+      sendResetPassword: async ({ user, url }) => {
+        await sendMailSafely(resetPasswordMail(user.email, url));
+      },
+    },
+    emailVerification: {
+      sendOnSignUp: true,
+      autoSignInAfterVerification: true,
+      sendVerificationEmail: async ({ user, url }) => {
+        await sendMailSafely(verifyEmailMail(user.email, url));
+      },
     },
     advanced: {
       // los ids de auth.* son uuid (las FKs del esquema de negocio apuntan a auth.users)

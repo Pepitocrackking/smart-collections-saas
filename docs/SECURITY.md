@@ -77,7 +77,7 @@ Resultado de la revisión de la Fase 10 (2026-12-05), actualizada tras la migrac
 1. **CSP con nonce** para la web (requiere middleware que genere el nonce por petición).
 2. **Rate limiting compartido** (Redis): el actual vive en memoria del proceso; con varias réplicas del API cada una cuenta aparte.
 3. **Rotación del token público** de una factura desde el panel.
-4. **MFA** para `owner` (Better Auth tiene plugin de 2FA), verificación de correo y recuperación de contraseña (hoy no se envía correo de verificación).
+4. **MFA** para `owner` (Better Auth tiene plugin de 2FA). _Hecho en la Fase 12.1: recuperación de contraseña y verificación de correo (obligatoria solo con `REQUIRE_EMAIL_VERIFICATION=true`)._
 5. **Limitar intentos de login** (Better Auth trae rate limiting propio activable; hoy se usa el de por defecto).
 6. Escaneo antivirus de comprobantes si se aceptan de público no confiable a gran escala.
 

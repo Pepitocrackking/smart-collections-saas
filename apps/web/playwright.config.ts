@@ -1,6 +1,9 @@
+import { resolve } from "node:path";
 import { defineConfig, devices } from "@playwright/test";
 
 const PORT = 3100;
+/** Bandeja del correo simulado (la lee `e2e/helpers.ts`); .storage/ está en .gitignore. */
+export const MAIL_OUTBOX_DIR = resolve(__dirname, "../../.storage/outbox-e2e");
 
 export default defineConfig({
   testDir: "./e2e",
@@ -18,6 +21,7 @@ export default defineConfig({
       env: {
         BETTER_AUTH_URL: `http://localhost:${PORT}`,
         BETTER_AUTH_TRUSTED_ORIGINS: `http://localhost:${PORT}`,
+        MAIL_OUTBOX_DIR,
       },
       url: `http://localhost:${PORT}/login`,
       reuseExistingServer: true,

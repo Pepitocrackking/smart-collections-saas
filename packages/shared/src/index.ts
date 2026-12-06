@@ -9,3 +9,4 @@ export * from "./exchange-rates";
 export * from "./invoice-events";
 export * from "./dunning";
 export * from "./dashboard";
+export * from "./mailer";

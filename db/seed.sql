@@ -58,5 +58,6 @@ insert into public.dunning_rules (org_id, name, days_offset, channel, template, 
   ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'Alerta al gerente', 7, 'email',
    'La factura {{factura}} de {{deudor}} ({{monto}}) lleva {{dias_vencida}} días vencida.', true);
 
+-- la app usa la fecha de Caracas (UTC-4): con current_date, después de las 20:00 allí el seed quedaría con la tasa de "mañana"
 insert into public.exchange_rates (org_id, rate_date, rate_bs, source) values
-  (null, current_date, 48.5000, 'bcv');
+  (null, public.caracas_today(), 48.5000, 'bcv');

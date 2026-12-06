@@ -1,3 +1,6 @@
+import { existsSync } from "node:fs";
+import { readdir, readFile } from "node:fs/promises";
+import { join, resolve } from "node:path";
 import { expect, type Page } from "@playwright/test";
 
 export async function login(
@@ -16,4 +19,30 @@ export async function login(
 export async function logout(page: Page) {
   await page.getByRole("button", { name: "Cerrar sesión" }).click();
   await expect(page).toHaveURL(/\/login$/);
+}
+
+/** Último correo simulado enviado a `to` cuyo asunto contiene `subject` (bandeja de `MAIL_OUTBOX_DIR`). */
+export async function waitForMail(
+  to: string,
+  subject: string,
+  timeoutMs = 10_000,
+): Promise<{ to: string; subject: string; text: string }> {
+  const dir = resolve(__dirname, "../../../.storage/outbox-e2e");
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    const files = existsSync(dir) ? (await readdir(dir)).sort().reverse() : [];
+    for (const f of files) {
+      const mail = JSON.parse(await readFile(join(dir, f), "utf8"));
+      if (mail.to === to && mail.subject.includes(subject)) return mail;
+    }
+    if (Date.now() > deadline) throw new Error(`No llegó un correo «${subject}» para ${to}`);
+    await new Promise((r) => setTimeout(r, 250));
+  }
+}
+
+/** Primer enlace http(s) del texto de un correo. */
+export function firstLink(text: string): string {
+  const m = text.match(/https?:\/\/\S+/);
+  if (!m) throw new Error("El correo no trae enlace");
+  return m[0];
 }

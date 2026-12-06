@@ -4,14 +4,16 @@
 
 **Repo:** https://github.com/Pepitocrackking/smart-collections-saas · **Rama:** main
 **Fase actual:** 12 — Cuentas y endurecimiento (no depende de Neon)
-**Tarea actual:** 12.1 — Recuperación de contraseña y verificación de correo · estado: EN CURSO
+**Tarea actual:** 12.1 — HECHA · siguiente: 12.2 Límite de intentos de login
 
 ## Siguiente paso (concreto)
 
-1. **Fase 12 (en curso)**: tarea 12.1 — mailer en `apps/web/src/lib/mailer.ts` (simulado/Resend), `sendResetPassword` y `sendVerificationEmail` en `apps/web/src/lib/auth.ts`, páginas `/forgot-password` y `/reset-password`, e2e. Ver `docs/PLAN.md` Fase 12.
+1. **Fase 12 (en curso)**: tarea 12.2 — reglas de `rateLimit` de Better Auth en `apps/web/src/lib/auth.ts` para `/sign-in/email`, `/sign-up/email` y `/request-password-reset` (almacenamiento en BD si hace falta tabla `auth.rate_limits`), mensaje claro en la UI al recibir 429, e2e. Ver `docs/PLAN.md` Fase 12.
 2. **Tú (Neon real, pendiente aparte)**: crea el proyecto en Neon, pon la cadena _pooled_ en `DATABASE_URL` y corre `pnpm pg:migrate` (ver `docs/DEPLOY.md` §1); luego `pnpm pg:seed` y los e2e contra esa base.
 
 ## Último avance
+
+2026-12-05 — **Tarea 12.1**: recuperación de contraseña y verificación de correo. `packages/shared/src/mailer.ts` (`createMailSender`: `simulated` con bandeja `MAIL_OUTBOX_DIR` o `resend`; plantillas; 5 tests), `apps/web/src/lib/mailer.ts`, Better Auth con `sendResetPassword` (token de 1 h, un solo uso, revoca las demás sesiones) y `emailVerification.sendOnSignUp` (obligatoria solo con `REQUIRE_EMAIL_VERIFICATION=true`), páginas `/forgot-password` y `/reset-password`, enlace en el login. Respuesta idéntica exista o no el correo. Verificado: 78 tests shared, 4 e2e nuevos (`recovery.spec.ts`), 45 e2e en total, 140 pgTAP, lint, prettier, typecheck, build. De paso: el seed usaba `current_date` (UTC) para la tasa BCV y los e2e del portal fallaban después de las 20:00 de Caracas; ahora usa `caracas_today()`.
 
 2026-12-05 — **Fase 11 COMPLETA** (tag `fase-11`, release `v2.0.0`): 11.7 CI y Docker sin Supabase (`.github/workflows/ci.yml` levanta el contenedor Postgres+pgTAP con `pnpm pg:start`; `docker-compose.yml` con `DATABASE_URL`, `BETTER_AUTH_SECRET` y un volumen `receipts` compartido; verificado en contenedores: login, dashboard, simulador, portal con comprobante y descarga idéntica) y 11.8 (borrados `supabase/` y los scripts `db:*` de Supabase; `setup:env` para Postgres; README, DEPLOY, SECURITY y `.env.example` con Neon + R2). Verificado: 163 tests api, 73 shared, 10 db, 8 storage, 140 asserts pgTAP, 41 e2e, lint, prettier, typecheck, build. **No verificado**: contra un Neon real (no había `DATABASE_URL` de Neon).
 
@@ -57,7 +59,7 @@
 
 ## Tareas de la fase actual
 
-- [ ] 12.1 Recuperación de contraseña y verificación de correo (mailer web, Better Auth)
+- [x] 12.1 Recuperación de contraseña y verificación de correo (mailer web, Better Auth)
 - [ ] 12.2 Límite de intentos de login / registro / recuperación
 - [ ] 12.3 Rotación del token público de una factura
 - [ ] 12.4 MFA (2FA TOTP)

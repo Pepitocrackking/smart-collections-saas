@@ -37,6 +37,14 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
           error={state.errors?.password}
         />
       </Field>
+      {isLogin && (
+        <Link
+          href="/forgot-password"
+          className="-mt-2 self-end text-xs font-medium text-indigo-600 hover:underline"
+        >
+          ¿Olvidaste tu contraseña?
+        </Link>
+      )}
       <SubmitButton pendingText={isLogin ? "Entrando…" : "Creando cuenta…"}>
         {isLogin ? "Iniciar sesión" : "Crear cuenta"}
       </SubmitButton>
