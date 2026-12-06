@@ -1,5 +1,13 @@
 import { sql } from "drizzle-orm";
-import { createDb, debtors, invoices, organizations, pgError, type Db } from "./index";
+import {
+  createDb,
+  createPgRateLimitStore,
+  debtors,
+  invoices,
+  organizations,
+  pgError,
+  type Db,
+} from "./index";
 
 // Requiere el Postgres local sembrado: `pnpm pg:start && pnpm pg:reset`
 const URL = process.env.DATABASE_URL ?? "postgresql://app:app@127.0.0.1:55432/smartcollections";
@@ -127,5 +135,59 @@ describe("tipos", () => {
       tx.execute(sql`select * from public.dashboard_summary(${ORG_A}::uuid)`),
     );
     expect(Number(r.rows[0]!.total_open_usd)).toBeCloseTo(5970.5, 2);
+  });
+});
+
+describe("límite de intentos (auth.rate_limit_hit)", () => {
+  const store = () => createPgRateLimitStore(db);
+  const key = () => `test:${Math.random().toString(36).slice(2)}`;
+
+  it("cuenta intentos en la ventana y reporta el tiempo restante", async () => {
+    const k = key();
+    expect(await store().hit(k, 60)).toMatchObject({ hits: 1 });
+    expect(await store().hit(k, 60)).toMatchObject({ hits: 2 });
+    const third = await store().hit(k, 60);
+    expect(third.hits).toBe(3);
+    expect(third.resetInSec).toBeGreaterThan(0);
+    expect(third.resetInSec).toBeLessThanOrEqual(60);
+  });
+
+  it("es atómico: 20 intentos simultáneos suman exactamente 20", async () => {
+    const k = key();
+    const results = await Promise.all(Array.from({ length: 20 }, () => store().hit(k, 60)));
+    expect(results.map((r) => r.hits).sort((a, b) => a - b)).toEqual(
+      Array.from({ length: 20 }, (_, i) => i + 1),
+    );
+  });
+
+  it("la ventana vencida reinicia el contador", async () => {
+    const k = key();
+    await store().hit(k, 60);
+    await db.admin.execute(
+      sql`update auth.rate_limits set window_start = now() - interval '2 minutes' where key = ${k}`,
+    );
+    expect(await store().hit(k, 60)).toMatchObject({ hits: 1 });
+  });
+
+  it("reset y prune", async () => {
+    const k = key();
+    await store().hit(k, 60);
+    await store().reset(k);
+    expect(await store().hit(k, 60)).toMatchObject({ hits: 1 });
+    await db.admin.execute(
+      sql`update auth.rate_limits set window_start = now() - interval '2 days' where key = ${k}`,
+    );
+    expect(await store().prune(86_400)).toBeGreaterThanOrEqual(1);
+    const left = await db.admin.execute(sql`select 1 from auth.rate_limits where key = ${k}`);
+    expect(left.rows).toHaveLength(0);
+  });
+
+  it("los roles de la app no pueden leer ni llamar al límite", async () => {
+    await expect(
+      db.withUser(OWNER_A, (tx) => tx.execute(sql`select * from auth.rate_limits`)),
+    ).rejects.toBeDefined();
+    await expect(
+      db.withUser(OWNER_A, (tx) => tx.execute(sql`select * from auth.rate_limit_hit('x', 10)`)),
+    ).rejects.toBeDefined();
   });
 });

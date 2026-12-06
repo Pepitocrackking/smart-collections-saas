@@ -4,14 +4,16 @@
 
 **Repo:** https://github.com/Pepitocrackking/smart-collections-saas · **Rama:** main
 **Fase actual:** 12 — Cuentas y endurecimiento (no depende de Neon)
-**Tarea actual:** 12.1 — HECHA · siguiente: 12.2 Límite de intentos de login
+**Tarea actual:** 12.2 — HECHA · siguiente: 12.3 Rotación del token público
 
 ## Siguiente paso (concreto)
 
-1. **Fase 12 (en curso)**: tarea 12.2 — reglas de `rateLimit` de Better Auth en `apps/web/src/lib/auth.ts` para `/sign-in/email`, `/sign-up/email` y `/request-password-reset` (almacenamiento en BD si hace falta tabla `auth.rate_limits`), mensaje claro en la UI al recibir 429, e2e. Ver `docs/PLAN.md` Fase 12.
+1. **Fase 12 (en curso)**: tarea 12.3 — migración `20261205000014`: función `rotate_invoice_token(p_invoice)` (owner/admin, genera token nuevo de 64 hex, deja evento en `invoice_events`; hoy el token es inmutable por trigger `invoices_immutable_fields`, hay que permitir el cambio solo desde esa función), pgTAP, botón «Regenerar enlace» en el detalle de factura y e2e (el enlace viejo da «Enlace no válido»). Ver `docs/PLAN.md` Fase 12.
 2. **Tú (Neon real, pendiente aparte)**: crea el proyecto en Neon, pon la cadena _pooled_ en `DATABASE_URL` y corre `pnpm pg:migrate` (ver `docs/DEPLOY.md` §1); luego `pnpm pg:seed` y los e2e contra esa base.
 
 ## Último avance
+
+2026-12-05 — **Tarea 12.2**: límite de intentos de autenticación. Hallazgo: las Server Actions llaman a `auth.api.*` directamente, así que el rate limit propio de Better Auth (solo HTTP) **no las protegía**. Ahora: migración `…013` (`auth.rate_limits` + `auth.rate_limit_hit/reset/prune`, upsert atómico, sin acceso para los roles de la app), `createPgRateLimitStore` en `packages/db`, `checkRateLimits`/`authLimits` en `packages/shared`, `apps/web/src/lib/auth-limits.ts`. Reglas: login 30/10 min por IP y **8/10 min por correo** (un login correcto reinicia el del correo; con el límite superado ni la contraseña correcta entra), registro 10/h por IP, «olvidé mi contraseña» 10/10 min por IP y 3/10 min por correo (superado, responde igual pero no envía correo), reset 10/10 min por IP. IP real solo con `TRUST_PROXY=true`. Verificado: 15 tests db (atomicidad con 20 intentos simultáneos), 84 shared, 163 api, 140 pgTAP, 3 e2e nuevos (`rate-limit.spec.ts`), 48 e2e en total, lint, prettier, build.
 
 2026-12-05 — **Tarea 12.1**: recuperación de contraseña y verificación de correo. `packages/shared/src/mailer.ts` (`createMailSender`: `simulated` con bandeja `MAIL_OUTBOX_DIR` o `resend`; plantillas; 5 tests), `apps/web/src/lib/mailer.ts`, Better Auth con `sendResetPassword` (token de 1 h, un solo uso, revoca las demás sesiones) y `emailVerification.sendOnSignUp` (obligatoria solo con `REQUIRE_EMAIL_VERIFICATION=true`), páginas `/forgot-password` y `/reset-password`, enlace en el login. Respuesta idéntica exista o no el correo. Verificado: 78 tests shared, 4 e2e nuevos (`recovery.spec.ts`), 45 e2e en total, 140 pgTAP, lint, prettier, typecheck, build. De paso: el seed usaba `current_date` (UTC) para la tasa BCV y los e2e del portal fallaban después de las 20:00 de Caracas; ahora usa `caracas_today()`.
 
@@ -60,7 +62,7 @@
 ## Tareas de la fase actual
 
 - [x] 12.1 Recuperación de contraseña y verificación de correo (mailer web, Better Auth)
-- [ ] 12.2 Límite de intentos de login / registro / recuperación
+- [x] 12.2 Límite de intentos de login / registro / recuperación
 - [ ] 12.3 Rotación del token público de una factura
 - [ ] 12.4 MFA (2FA TOTP)
 - [ ] 12.5 Rate limiting compartido (Redis opcional)
@@ -82,6 +84,7 @@ pnpm dev           # build de packages/* + api y web en paralelo
 pnpm pg:start      # (Fase 11) Postgres 17 + pgTAP en Docker, puerto 55432
 pnpm pg:reset      # recrea la base: migraciones + seed
 pnpm pg:test       # pgTAP (140 aserciones)
+# e2e: RATE_LIMIT_FACTOR=1000 solo relaja los límites por IP (lo pone playwright.config.ts)
 pnpm pg:demo       # datos demo (org «Ferretería Industrial El Ávila»: presentacion@smartcollections.test / Demo1234!)
 pnpm setup:env     # genera apps/web/.env.local, apps/api/.env y .env apuntando al Postgres local (--force para sobrescribir)
 pnpm build && pnpm pg:reset && pnpm --filter @smart-collections/web e2e   # e2e (necesita BD recién sembrada y `pnpm setup:env`; web :3100 + api :4000)

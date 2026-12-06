@@ -46,3 +46,15 @@ export function firstLink(text: string): string {
   if (!m) throw new Error("El correo no trae enlace");
   return m[0];
 }
+
+/** Cuántos correos simulados se enviaron a `to` con ese asunto. */
+export async function countMails(to: string, subject: string): Promise<number> {
+  const dir = resolve(__dirname, "../../../.storage/outbox-e2e");
+  if (!existsSync(dir)) return 0;
+  let n = 0;
+  for (const f of await readdir(dir)) {
+    const mail = JSON.parse(await readFile(join(dir, f), "utf8"));
+    if (mail.to === to && mail.subject.includes(subject)) n++;
+  }
+  return n;
+}

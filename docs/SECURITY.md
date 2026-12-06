@@ -30,6 +30,14 @@ Resultado de la revisión de la Fase 10 (2026-12-05), actualizada tras la migrac
 - Las funciones del dashboard son `security invoker`: usan los permisos del usuario, así que RLS filtra aunque pase el `p_org` de otra organización (test en `dashboard.test.sql`: 0 filas).
 - Tests: `rls.test.sql`, `dashboard.test.sql`, `security.test.sql` y e2e `isolation.spec.ts`.
 
+### Autenticación (Fase 12)
+
+- **Límite de intentos** en login, registro, «olvidé mi contraseña» y restablecimiento, guardado en Postgres (`auth.rate_limits`, función atómica `auth.rate_limit_hit`): sirve igual en serverless y con varias réplicas. Login: 30/10 min por IP y 8/10 min por correo (con el límite superado ni la contraseña correcta entra; un login correcto reinicia el del correo). Olvidé contraseña: 3 correos/10 min por dirección. Tests: `packages/db` (atomicidad), `packages/shared` (reglas) y `e2e/rate-limit.spec.ts`.
+- **Por qué propio y no el de Better Auth**: las Server Actions llaman a `auth.api.*` directamente y esa vía no pasa por su limitador (que solo ve peticiones HTTP a `/api/auth/*`).
+- **IP real**: solo con `TRUST_PROXY=true` se toma la última IP de `X-Forwarded-For` (la que añade tu proxy); sin él se ignora la cabecera (la puede inventar cualquiera) y el límite por correo sigue protegiendo cada cuenta.
+- **Recuperación de contraseña**: enlace de un solo uso que vence en 1 h; al cambiarla se cierran las demás sesiones; la respuesta es idéntica exista o no el correo.
+- **Verificación de correo**: se envía al registrarse; solo es obligatoria con `REQUIRE_EMAIL_VERIFICATION=true`.
+
 ### Funciones de base de datos
 
 - Toda función `security definer` fija `search_path` (test `security.test.sql`).
@@ -78,7 +86,7 @@ Resultado de la revisión de la Fase 10 (2026-12-05), actualizada tras la migrac
 2. **Rate limiting compartido** (Redis): el actual vive en memoria del proceso; con varias réplicas del API cada una cuenta aparte.
 3. **Rotación del token público** de una factura desde el panel.
 4. **MFA** para `owner` (Better Auth tiene plugin de 2FA). _Hecho en la Fase 12.1: recuperación de contraseña y verificación de correo (obligatoria solo con `REQUIRE_EMAIL_VERIFICATION=true`)._
-5. **Limitar intentos de login** (Better Auth trae rate limiting propio activable; hoy se usa el de por defecto).
+5. ~~Limitar intentos de login~~ — **hecho en la Fase 12.2** (ver «Autenticación» arriba).
 6. Escaneo antivirus de comprobantes si se aceptan de público no confiable a gran escala.
 
 ## Cómo reportar una vulnerabilidad

@@ -5,6 +5,14 @@ import { headers } from "next/headers";
 import { APIError } from "better-auth/api";
 import { z } from "zod";
 import { getAuth } from "@/lib/auth";
+import {
+  clearLoginLimit,
+  forgotEmailExceeded,
+  limitForgot,
+  limitLogin,
+  limitRegister,
+  limitReset,
+} from "@/lib/auth-limits";
 import { parseForm, type FormState } from "@/lib/forms";
 
 const credentialsSchema = z.object({
@@ -16,6 +24,9 @@ export async function loginAction(_prev: FormState, formData: FormData): Promise
   const parsed = parseForm(credentialsSchema, formData);
   if (parsed.error) return { ...parsed.error, values: { email: parsed.error.values?.email ?? "" } };
 
+  const blocked = await limitLogin(parsed.data.email);
+  if (blocked) return { message: blocked, values: { email: parsed.data.email } };
+
   try {
     await getAuth().api.signInEmail({ body: parsed.data, headers: await headers() });
   } catch (e) {
@@ -24,12 +35,16 @@ export async function loginAction(_prev: FormState, formData: FormData): Promise
     }
     throw e;
   }
+  await clearLoginLimit(parsed.data.email);
   redirect("/dashboard");
 }
 
 export async function registerAction(_prev: FormState, formData: FormData): Promise<FormState> {
   const parsed = parseForm(credentialsSchema, formData);
   if (parsed.error) return { ...parsed.error, values: { email: parsed.error.values?.email ?? "" } };
+
+  const blocked = await limitRegister();
+  if (blocked) return { message: blocked, values: { email: parsed.data.email } };
 
   try {
     await getAuth().api.signUpEmail({
@@ -68,13 +83,19 @@ export async function forgotPasswordAction(
 ): Promise<FormState> {
   const parsed = parseForm(emailSchema, formData);
   if (parsed.error) return parsed.error;
-  try {
-    await getAuth().api.requestPasswordReset({
-      body: { email: parsed.data.email, redirectTo: "/reset-password" },
-      headers: await headers(),
-    });
-  } catch (e) {
-    if (!(e instanceof APIError)) throw e;
+  const blocked = await limitForgot();
+  if (blocked) return { message: blocked, values: { email: parsed.data.email } };
+  // Superado el límite por correo se responde igual que siempre, pero no se envía nada: así no se
+  // puede usar el formulario para inundar de correos a alguien ni saber si la cuenta existe.
+  if (!(await forgotEmailExceeded(parsed.data.email))) {
+    try {
+      await getAuth().api.requestPasswordReset({
+        body: { email: parsed.data.email, redirectTo: "/reset-password" },
+        headers: await headers(),
+      });
+    } catch (e) {
+      if (!(e instanceof APIError)) throw e;
+    }
   }
   return {
     ok: true,
@@ -99,6 +120,8 @@ export async function resetPasswordAction(
 ): Promise<FormState> {
   const parsed = parseForm(resetSchema, formData);
   if (parsed.error) return { ...parsed.error, values: {} };
+  const blocked = await limitReset();
+  if (blocked) return { message: blocked };
   try {
     await getAuth().api.resetPassword({
       body: { newPassword: parsed.data.password, token: parsed.data.token },
