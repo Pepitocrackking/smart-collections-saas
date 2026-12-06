@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getSessionCookie } from "better-auth/cookies";
+import { buildCsp, cspHeaderName, cspMode, newNonce } from "@/lib/csp";
 
 const PROTECTED = ["/dashboard", "/onboarding"];
 
@@ -16,7 +17,21 @@ export function proxy(request: NextRequest) {
     url.search = "";
     return NextResponse.redirect(url);
   }
-  return NextResponse.next();
+
+  const mode = cspMode();
+  if (mode === "off") return NextResponse.next();
+  // El nonce viaja en la cabecera de la PETICIÓN: Next la lee y se lo pone a sus propios scripts.
+  const nonce = newNonce();
+  const csp = buildCsp(nonce, {
+    dev: process.env.NODE_ENV === "development",
+    upgrade: (process.env.BETTER_AUTH_URL ?? "").startsWith("https://"),
+  });
+  const requestHeaders = new Headers(request.headers);
+  requestHeaders.set("x-nonce", nonce);
+  requestHeaders.set(cspHeaderName(mode), csp);
+  const response = NextResponse.next({ request: { headers: requestHeaders } });
+  response.headers.set(cspHeaderName(mode), csp);
+  return response;
 }
 
 export const config = {

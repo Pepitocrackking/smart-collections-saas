@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./fixtures";
 import { login } from "./helpers";
 
 const INVOICE_F0001 = "a1000001-0000-0000-0000-00000000000a";

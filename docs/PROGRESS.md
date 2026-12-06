@@ -4,14 +4,16 @@
 
 **Repo:** https://github.com/Pepitocrackking/smart-collections-saas · **Rama:** main
 **Fase actual:** 12 — Cuentas y endurecimiento (no depende de Neon)
-**Tarea actual:** 12.5 — HECHA · siguiente: 12.6 CSP con nonce
+**Tarea actual:** 12.6 — HECHA · siguiente: 12.7 Cierre de la fase
 
 ## Siguiente paso (concreto)
 
-1. **Fase 12 (en curso)**: tarea 12.6 — CSP con nonce en `apps/web/src/proxy.ts` (generar nonce por petición, cabecera `Content-Security-Policy-Report-Only` con `script-src 'nonce-…' 'strict-dynamic'`, pasar el nonce a Next con la cabecera `x-nonce`); primero en modo Report-Only, comprobar con los e2e que no hay violaciones (escuchar `securitypolicyviolation` en Playwright) y entonces pasar a enforcing. Cuidado: el portal `/pay/*` se incrusta como iframe en el simulador (`frame-ancestors 'self'`), Recharts usa estilos en línea (`style-src 'unsafe-inline'`), y las páginas estáticas no admiten nonce (hay que forzarlas a dinámicas). Ver `docs/PLAN.md` Fase 12.
+1. **Fase 12 (en curso)**: tarea 12.7 (cierre) — actualizar README (seguridad: 2FA, recuperación, CSP, límites; variables nuevas), repasar `docs/PLAN.md` (marcar Fase 12) y SECURITY, correr todo (pg:test, tests de shared/db/storage/api, lint, prettier, typecheck, build, e2e), `git tag fase-12`, release `v2.1.0` en GitHub (`gh release create`), y dar el resumen al usuario. Ver `docs/PLAN.md` Fase 12.
 2. **Tú (Neon real, pendiente aparte)**: crea el proyecto en Neon, pon la cadena _pooled_ en `DATABASE_URL` y corre `pnpm pg:migrate` (ver `docs/DEPLOY.md` §1); luego `pnpm pg:seed` y los e2e contra esa base.
 
 ## Último avance
+
+2026-12-05 — **Tarea 12.6**: CSP con nonce. `src/lib/csp.ts` + `src/proxy.ts` (nonce de 16 bytes por petición en `x-nonce` y en la cabecera de la petición para que Next lo ponga en sus scripts; `script-src 'self' 'nonce-…' 'strict-dynamic'` sin `unsafe-inline`/`unsafe-eval`), `force-dynamic` en el layout raíz, `CSP_MODE=enforce|report-only|off`. Se hizo como se planeó: primero `report-only`, que destapó una violación real —zod 4 hace `new Function("")` en el navegador— resuelta con `z.config({ jitless: true })` en `src/instrumentation-client.ts` en vez de permitir `unsafe-eval`; luego `enforce`. `e2e/fixtures.ts` hace fallar **cualquier** prueba ante una violación de CSP (los 14 specs lo usan), y `e2e/csp.spec.ts` (4 tests) comprueba nonce distinto por respuesta, scripts de Next con ese nonce, e inyección bloqueada (`onerror`, `document.write`, `javascript:`). Nota de diseño: con `strict-dynamic` un script ya confiable puede crear otros con `createElement` (así cargan los chunks); lo que se bloquea es el HTML inyectado. Verificado: 57 e2e en `enforce` con 0 violaciones (y 54/54 en `report-only` antes de activarla), lint, prettier, typecheck, build.
 
 2026-12-05 — **Tarea 12.5**: rate limiting compartido. `apps/api/src/portal/redis-throttler-storage.ts`: `ThrottlerStorage` sobre Redis (`ioredis`, un script Lua atómico: ventana fija + bloqueo), activado solo con `REDIS_URL` (sin ella, memoria como antes), compartido por los módulos del portal y de cobranza (`forRootAsync`); si Redis cae, avisa y degrada a memoria en vez de tumbar el portal. `db/docker-compose.yml` levanta además Redis (`pnpm pg:start`, puerto 56379; el CI lo hereda). Verificado: 7 tests nuevos contra Redis real (cuenta/bloqueo, claves independientes, vencimiento, 50 intentos simultáneos desde 2 réplicas suman exactamente 50, degradación a memoria, y **dos instancias Nest reales comparten el límite: 3 peticiones pasan, la 4.ª es 429 aunque alterne réplicas**); con el API real y `REDIS_URL`: 30 respuestas 200 y luego 429, claves hasheadas en Redis (el token no aparece). 170 tests api, lint, prettier, typecheck. DEPLOY, `.env.example` y `docker-compose.yml` actualizados (también las variables de correo y `WEB_TRUST_PROXY` de las tareas anteriores).
 
@@ -72,7 +74,7 @@
 - [x] 12.3 Rotación del token público de una factura
 - [x] 12.4 MFA (2FA TOTP)
 - [x] 12.5 Rate limiting compartido (Redis opcional)
-- [ ] 12.6 CSP con nonce (Report-Only → enforcing)
+- [x] 12.6 CSP con nonce (Report-Only → enforcing)
 - [ ] 12.7 Cierre: docs, tag `fase-12`, `v2.1.0`
 
 ## Cómo correr el proyecto

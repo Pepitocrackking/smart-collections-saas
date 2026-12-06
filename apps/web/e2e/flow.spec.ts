@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 
 test("registro → organización → deudor → factura → pagada", async ({ page }) => {
   const email = `e2e-${Date.now()}@smartcollections.test`;

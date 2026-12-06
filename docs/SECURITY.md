@@ -68,7 +68,10 @@ Resultado de la revisión de la Fase 10 (2026-12-05), actualizada tras la migrac
 ### Cabeceras de la web
 
 - **Añadido** en `next.config.mjs`: `X-Content-Type-Options`, `X-Frame-Options: SAMEORIGIN` (el simulador incrusta el portal en un iframe propio), `Referrer-Policy`, `Permissions-Policy`, HSTS y sin `X-Powered-By`.
-- No se define una `Content-Security-Policy` estricta: Next.js inyecta scripts en línea y exigiría _nonces_ por petición. Queda como mejora (ver abajo).
+- **(Fase 12.6) `Content-Security-Policy` con nonce por petición**, generada en `src/proxy.ts` (`src/lib/csp.ts`): `script-src 'self' 'nonce-…' 'strict-dynamic'` (sin `'unsafe-inline'` ni `'unsafe-eval'`: un `<script>` o un `onerror=` inyectados no corren), `object-src 'none'`, `base-uri 'self'`, `form-action 'self'`, `connect-src 'self'` (el navegador solo habla con la propia app; el API se llama desde el servidor), `frame-ancestors 'self'` y `frame-src 'self'` (solo el simulador incrusta `/pay/*`). `style-src` conserva `'unsafe-inline'` (Recharts y React escriben atributos `style`; no ejecutan código). `upgrade-insecure-requests` solo si `BETTER_AUTH_URL` es https. Todas las páginas son dinámicas (`force-dynamic` en el layout raíz): un nonce distinto por petición no es compatible con HTML prerenderizado.
+- **Modo**: `CSP_MODE=enforce` (por defecto), `report-only` (solo avisa en la consola del navegador; úsalo al añadir un recurso externo) u `off`.
+- **Zod sin JIT en el navegador** (`src/instrumentation-client.ts`): zod 4 prueba `new Function("")` y eso es una violación de CSP; en lugar de permitir `'unsafe-eval'` se desactiva su JIT en el cliente.
+- **Vigilancia**: `e2e/fixtures.ts` hace fallar **cualquier** prueba si el navegador reporta una violación de CSP, así un cambio que la rompa se ve en los 57 flujos; `e2e/csp.spec.ts` comprueba el nonce, que no se repita entre respuestas y que HTML inyectado (`onerror`, `document.write`, `javascript:`) no se ejecuta.
 
 ### Mensajería y webhooks
 
@@ -83,7 +86,7 @@ Resultado de la revisión de la Fase 10 (2026-12-05), actualizada tras la migrac
 
 ## Mejoras conocidas (fuera de la v1.0)
 
-1. **CSP con nonce** para la web (requiere middleware que genere el nonce por petición).
+1. ~~CSP con nonce~~ — **hecho en la Fase 12.6**.
 2. ~~Rate limiting compartido~~ — **hecho en la Fase 12.5**: con `REDIS_URL` todas las réplicas del API comparten los contadores (si Redis cae se degrada a memoria y se avisa en el log). Los intentos de login de la web ya iban a Postgres desde la 12.2.
 3. ~~Rotación del token público~~ — **hecho en la Fase 12.3**: «Regenerar enlace» en el detalle de la factura (`rotate_invoice_token`, owner/admin, queda en el historial; el UPDATE directo sigue prohibido).
 4. ~~MFA~~ — **hecho en la Fase 12.4** (TOTP + códigos de respaldo); falta, si se quiere, exigirlo a los `owner`.

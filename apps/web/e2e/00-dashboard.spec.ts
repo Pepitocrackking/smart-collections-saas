@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 import { login } from "./helpers";
 
 // Valores del seed (org A) con la BD recién sembrada; ver db/tests/dashboard.test.sql.

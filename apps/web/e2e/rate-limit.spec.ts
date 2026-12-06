@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 import { countMails, login } from "./helpers";
 
 test("tras 8 intentos fallidos el correo queda bloqueado, incluso con la contraseña correcta", async ({

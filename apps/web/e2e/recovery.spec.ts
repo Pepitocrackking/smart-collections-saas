@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 import { firstLink, login, waitForMail } from "./helpers";
 
 async function register(page: import("@playwright/test").Page, email: string, password: string) {

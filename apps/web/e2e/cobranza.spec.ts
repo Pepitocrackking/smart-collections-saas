@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 import { login, logout } from "./helpers";
 
 test("cobranza: lista las reglas escalonadas del seed en orden", async ({ page }) => {
