@@ -9,10 +9,12 @@
 ## Siguiente paso (concreto)
 
 1. No quedan tareas en `docs/PLAN.md`. Ideas fuera de plan: exigir 2FA a los `owner` (hoy solo se recomienda), rate limiting por organización en el API, escaneo antivirus de comprobantes, notificación por correo de inicios de sesión nuevos.
-2. **Cloudflare R2** (bucket privado + token + `STORAGE_DRIVER=s3` y `S3_*` en **los dos** proyectos de Vercel), luego prueba de flujo completo en producción: importar `examples/odoo-invoices.csv`, abrir `/pay/<token>`, subir un comprobante y aprobarlo.
+2. **Tú**: dominio propio verificado en Resend (para escribir a clientes), WhatsApp real con Evolution API (opcional), y rotar la clave de Resend y la contraseña de Neon.
 3. **Recomendado**: rotar la contraseña de `neondb_owner` en Neon y la clave de Resend (ambas se mostraron en la conversación).
 
 ## Último avance
+
+2026-12-07 — **Producción completa en Vercel, sin R2**: driver `blob` (Vercel Blob privado) para los comprobantes en web y API. Flujo extremo a extremo verificado en producción con navegador real (registro → factura → pago con comprobante desde el portal → aprobación → factura pagada; comprobante idéntico byte a byte; sin sesión → /login; 0 violaciones de CSP). 171 tests api, 13 storage, 85 shared. **Falta**: dominio propio en Resend (hoy solo envía a tu correo), rotar la clave de Resend y la contraseña de Neon, contraseña de tu cuenta (enlace del correo), WhatsApp real (Evolution API).
 
 2026-12-07 — **API desplegado en Vercel** (https://smart-collections-api.vercel.app) y web reapuntada a él. Verificado en producción: `/health` 200, cron sin secreto 401 / con secreto 200 (API→Neon), CORS solo para la web, cabeceras de seguridad, web→API («Enlace no válido» para un token inexistente). Nuevo `GET /dunning/cron` para Vercel Cron; tope de archivos 4 MB; 171 tests api y 85 shared en verde. **Falta**: R2 (comprobantes), dominio propio en Resend, prueba de flujo completo (importar → portal de pago) en producción.
 

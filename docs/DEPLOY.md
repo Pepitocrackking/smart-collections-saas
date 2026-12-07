@@ -75,12 +75,20 @@ Variables (las mismas en API **y** web): `STORAGE_DRIVER=s3`, `S3_BUCKET`, `S3_E
 curl -fsS -X POST https://<api>/dunning/run-all -H "X-Cron-Secret: $CRON_SECRET"
 ```
 
+## 2 bis. Vercel Blob (comprobantes sin cuenta aparte)
+
+Si ya usas Vercel, **no necesitas R2**: `STORAGE_DRIVER=blob` guarda los comprobantes en una tienda de Vercel Blob **privada** (gratis en Hobby).
+
+1. `vercel blob create-store comprobantes --access private --region iad1 --yes --environment production --environment preview` (o _Storage → Create → Blob → Private_ en el panel). Se enlaza a un proyecto y crea `BLOB_READ_WRITE_TOKEN`.
+2. Pon el **mismo** `BLOB_READ_WRITE_TOKEN` y `STORAGE_DRIVER=blob` en el proyecto de la web **y** en el del API.
+3. Los blobs privados no tienen URL firmada: la web (tras comprobar con RLS que el usuario es miembro de la organización) transmite el archivo con `Cache-Control: no-store`.
+
 ## 3 bis. API gratis en Vercel (recomendada si no quieres Railway ni tarjeta)
 
 El API (NestJS) corre como función de Vercel: gratis en el plan Hobby, sin tarjeta y **sin dormirse** (solo un arranque en frío de ~1 s). Es un segundo proyecto de Vercel, aparte de la web.
 
 1. Proyecto nuevo con **Root Directory = `apps/api`**, _Framework Preset_ = **NestJS**, y los mismos _Install/Build Command_ de la web pero con `@smart-collections/api` (`cd ../.. && pnpm --filter "./packages/*" build && pnpm --filter @smart-collections/api build`).
-2. Variables: las de la sección 3 (`DATABASE_URL`, `WEB_ORIGIN`, `APP_URL`, `CRON_SECRET`, `TRUST_PROXY=2`, proveedores de mensajería y `STORAGE_DRIVER`/`S3_*`), con **`DUNNING_CRON=off`**: no hay proceso permanente, así que el cron interno no corre.
+2. Variables: las de la sección 3 (`DATABASE_URL`, `WEB_ORIGIN`, `APP_URL`, `CRON_SECRET`, `TRUST_PROXY=2`, proveedores de mensajería y el almacenamiento: `STORAGE_DRIVER=blob` + `BLOB_READ_WRITE_TOKEN`, o `s3` + `S3_*`), con **`DUNNING_CRON=off`**: no hay proceso permanente, así que el cron interno no corre.
 3. La cobranza diaria la dispara **Vercel Cron** (`apps/api/vercel.json`: `GET /dunning/cron` a las 12:00 UTC = 08:00 Caracas). Vercel envía `Authorization: Bearer $CRON_SECRET`: el proyecto necesita la variable `CRON_SECRET`. El plan Hobby permite cron una vez al día como máximo.
 4. Con la URL del API (`https://<api>.vercel.app`) rellena `NEXT_PUBLIC_API_URL` y `API_INTERNAL_URL` en el proyecto de la web y **redespliega** la web.
 5. Límites de Vercel que condicionan al proyecto: **cuerpo de petición máx. 4,5 MB** (por eso los comprobantes y los CSV tienen tope de **4 MB**) y rate limiting por instancia (con varias instancias en caliente el límite real es mayor; añade `REDIS_URL` si importa).

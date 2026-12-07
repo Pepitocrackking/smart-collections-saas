@@ -1,13 +1,20 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { del, get, put } from "@vercel/blob";
 import {
+  createBlobStorage,
   createLocalStorage,
   createS3Storage,
   createStorageFromEnv,
   readLocal,
   type ReceiptAccess,
 } from "./index";
+
+jest.mock("@vercel/blob", () => ({ put: jest.fn(), get: jest.fn(), del: jest.fn() }));
+const putMock = put as unknown as jest.Mock;
+const getMock = get as unknown as jest.Mock;
+const delMock = del as unknown as jest.Mock;
 
 const collect = async (stream: NodeJS.ReadableStream) => {
   const chunks: Buffer[] = [];
@@ -85,6 +92,54 @@ describe("almacenamiento S3 / R2", () => {
   });
 });
 
+describe("almacenamiento Vercel Blob (privado)", () => {
+  beforeEach(() => jest.clearAllMocks());
+  const storage = () => createBlobStorage({ token: "tok" });
+
+  it("put sube en privado, sin sufijo aleatorio y sin sobrescribir", async () => {
+    await storage().put("org/inv/a.png", Buffer.from("x"), "image/png");
+    expect(putMock).toHaveBeenCalledWith("org/inv/a.png", Buffer.from("x"), {
+      access: "private",
+      contentType: "image/png",
+      addRandomSuffix: false,
+      allowOverwrite: false,
+      token: "tok",
+    });
+  });
+
+  it("open transmite el archivo (nunca una URL pública) con su tipo y tamaño", async () => {
+    const web = new Response(Buffer.from("hola")).body;
+    getMock.mockResolvedValue({
+      statusCode: 200,
+      stream: web,
+      blob: { contentType: "image/png", size: 4 },
+    });
+    const access = (await storage().open("org/inv/a.png")) as Extract<
+      ReceiptAccess,
+      { kind: "file" }
+    >;
+    expect(getMock).toHaveBeenCalledWith("org/inv/a.png", {
+      access: "private",
+      token: "tok",
+      useCache: false,
+    });
+    expect(access.kind).toBe("file");
+    expect(access.contentType).toBe("image/png");
+    expect(access.size).toBe(4);
+    expect((await collect(access.body)).toString()).toBe("hola");
+  });
+
+  it("open devuelve null si el archivo no existe", async () => {
+    getMock.mockResolvedValue(null);
+    expect(await storage().open("org/inv/no.png")).toBeNull();
+  });
+
+  it("remove borra por clave con el token", async () => {
+    await storage().remove("org/inv/a.png");
+    expect(delMock).toHaveBeenCalledWith("org/inv/a.png", { token: "tok" });
+  });
+});
+
 describe("createStorageFromEnv", () => {
   it("usa disco local por defecto", () => {
     expect(createStorageFromEnv({}).driver).toBe("local");
@@ -99,6 +154,12 @@ describe("createStorageFromEnv", () => {
         S3_SECRET_ACCESS_KEY: "s",
       }).driver,
     ).toBe("s3");
+  });
+  it("blob exige su token", () => {
+    expect(() => createStorageFromEnv({ STORAGE_DRIVER: "blob" })).toThrow(/BLOB_READ_WRITE_TOKEN/);
+    expect(
+      createStorageFromEnv({ STORAGE_DRIVER: "blob", BLOB_READ_WRITE_TOKEN: "t" }).driver,
+    ).toBe("blob");
   });
   it("rechaza un driver desconocido", () => {
     expect(() => createStorageFromEnv({ STORAGE_DRIVER: "ftp" })).toThrow("desconocido");

@@ -1,6 +1,9 @@
 import { createReadStream } from "node:fs";
 import { mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { dirname, extname, relative, resolve, sep } from "node:path";
+import { Readable } from "node:stream";
+import type { ReadableStream as WebReadableStream } from "node:stream/web";
+import { del, get, put } from "@vercel/blob";
 import {
   DeleteObjectCommand,
   GetObjectCommand,
@@ -13,11 +16,12 @@ import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
  * Almacenamiento de comprobantes de pago (privado). Dos drivers:
  *   · `local`: carpeta en disco (desarrollo, tests y despliegues de un solo servidor)
  *   · `s3`: cualquier servicio compatible con S3 (Cloudflare R2, AWS S3, MinIO…)
+ *   · `blob`: Vercel Blob privado (gratis en el plan Hobby, sin cuenta aparte)
  *
  * Las claves son rutas `org/factura/uuid.ext` que genera el servidor; nunca vienen del cliente.
  */
 export interface ReceiptStorage {
-  readonly driver: "local" | "s3";
+  readonly driver: "local" | "s3" | "blob";
   put(key: string, body: Buffer, contentType: string): Promise<void>;
   remove(key: string): Promise<void>;
   /**
@@ -124,13 +128,54 @@ export function createS3Storage(opts: S3Options, client?: S3Client): ReceiptStor
   };
 }
 
+// ============ Vercel Blob (privado) ============
+export interface BlobOptions {
+  /** Token de lectura/escritura de la tienda (`BLOB_READ_WRITE_TOKEN`). */
+  token: string;
+}
+
+/**
+ * Blobs privados: ni siquiera con la URL se puede leer sin el token, así que no hay URL firmada;
+ * el servidor (que ya comprobó la pertenencia a la organización) transmite el archivo (`file`).
+ */
+export function createBlobStorage(opts: BlobOptions): ReceiptStorage {
+  const { token } = opts;
+  return {
+    driver: "blob",
+    async put(key, body, contentType) {
+      await put(key, body, {
+        access: "private",
+        contentType,
+        addRandomSuffix: false, // la clave ya es única (uuid)
+        allowOverwrite: false, // nunca sobrescribe
+        token,
+      });
+    },
+    async remove(key) {
+      await del(key, { token });
+    },
+    async open(key) {
+      const res = await get(key, { access: "private", token, useCache: false });
+      if (!res || res.statusCode !== 200) return null;
+      return {
+        kind: "file",
+        contentType:
+          res.blob.contentType || MIME[extname(key).toLowerCase()] || "application/octet-stream",
+        size: res.blob.size,
+        body: Readable.fromWeb(res.stream as unknown as WebReadableStream),
+      };
+    },
+  };
+}
+
 // ============ configuración por entorno ============
 type Env = Record<string, string | undefined>;
 
 /**
- * `STORAGE_DRIVER=local|s3` (por defecto `local`).
+ * `STORAGE_DRIVER=local|s3|blob` (por defecto `local`).
  *   local → `STORAGE_LOCAL_DIR` (por defecto `<raíz del repo>/.storage`, que comparten api y web)
  *   s3    → `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `S3_ENDPOINT`, `S3_REGION`
+ *   blob  → `BLOB_READ_WRITE_TOKEN`
  */
 export function createStorageFromEnv(env: Env = process.env): ReceiptStorage {
   const driver = (env.STORAGE_DRIVER ?? "local").toLowerCase();
@@ -153,5 +198,10 @@ export function createStorageFromEnv(env: Env = process.env): ReceiptStorage {
       forcePathStyle: env.S3_FORCE_PATH_STYLE ? env.S3_FORCE_PATH_STYLE === "true" : undefined,
     });
   }
-  throw new Error(`STORAGE_DRIVER desconocido: «${driver}» (usa local o s3).`);
+  if (driver === "blob") {
+    if (!env.BLOB_READ_WRITE_TOKEN)
+      throw new Error("STORAGE_DRIVER=blob requiere BLOB_READ_WRITE_TOKEN.");
+    return createBlobStorage({ token: env.BLOB_READ_WRITE_TOKEN });
+  }
+  throw new Error(`STORAGE_DRIVER desconocido: «${driver}» (usa local, s3 o blob).`);
 }
