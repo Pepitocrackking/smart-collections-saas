@@ -75,6 +75,15 @@ Variables (las mismas en API **y** web): `STORAGE_DRIVER=s3`, `S3_BUCKET`, `S3_E
 curl -fsS -X POST https://<api>/dunning/run-all -H "X-Cron-Secret: $CRON_SECRET"
 ```
 
+## 3 bis. API gratis en Render (alternativa a Railway)
+
+Railway ya no tiene plan gratuito permanente. En Render el API corre gratis, con una limitación: **se duerme a los 15 minutos sin tráfico** (despertar tarda hasta ~1 min) y su disco es efímero (por eso los comprobantes van a R2).
+
+1. En render.com: **New → Web Service → Public Git Repository** con `https://github.com/Pepitocrackking/smart-collections-saas` (el repo es público: no hace falta enlazar GitHub). O bien **New → Blueprint** con el `render.yaml` de la raíz.
+2. Runtime **Docker**, `Dockerfile` de la raíz, región **Virginia**, plan **Free**, health check `/health`. Variables: las de la sección 3 con `APP=api`, `DUNNING_CRON=off` y `TRUST_PROXY=2`. Render inyecta `PORT` y el API lo respeta (`API_PORT` tiene prioridad).
+3. Para que no se duerma y corra la cobranza diaria, `.github/workflows/keepalive-cron.yml` llama a `/health` cada 5 min y a `POST /dunning/run-all` a las 12:00 UTC (08:00 Caracas). En el repo: secreto `CRON_SECRET` (el mismo del API) y variable `API_URL` (`https://<api>.onrender.com`). Limitaciones: las ejecuciones programadas de GitHub llegan con retraso y se desactivan tras 60 días sin actividad en el repo; Render desaconseja los pings. Para algo con clientes reales, un plan de pago pequeño elimina todo esto.
+4. Pon la URL del API en Vercel (`NEXT_PUBLIC_API_URL` y `API_INTERNAL_URL`), **redespliega** la web y actualiza `WEB_ORIGIN`/`APP_URL` del API con la URL de la web.
+
 ## 4. Web en Vercel
 
 1. **Add New → Project**, importa el repositorio y fija **Root Directory = `apps/web`**.

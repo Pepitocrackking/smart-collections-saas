@@ -2,9 +2,9 @@
 **/dist
 **/.next
 .git
-.env
-.env.*
-!.env.example
+**/.env
+**/.env.*
+!**/.env.example
 docs
 .storage
 *.md

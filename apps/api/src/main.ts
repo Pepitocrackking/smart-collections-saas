@@ -14,7 +14,7 @@ async function bootstrap() {
   app.use(helmet());
   app.set("trust proxy", process.env.TRUST_PROXY ?? "loopback, linklocal, uniquelocal");
   app.enableCors({ origin: process.env.WEB_ORIGIN ?? "http://localhost:3000" });
-  const port = Number(process.env.API_PORT ?? 4000);
+  const port = Number(process.env.API_PORT ?? process.env.PORT ?? 4000);
   await app.listen(port);
   console.log(`API escuchando en http://localhost:${port}`);
 }

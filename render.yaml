@@ -1,0 +1,33 @@
+# Blueprint de Render para el API (plan gratuito). La web va en Vercel (docs/DEPLOY.md).
+# Las variables con `sync: false` se piden al crear el servicio y no se guardan en el repo.
+services:
+  - type: web
+    name: smart-collections-api
+    runtime: docker
+    plan: free
+    region: virginia # misma zona que Neon (us-east-1)
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /health
+    envVars:
+      - key: APP
+        value: api
+      - key: DUNNING_CRON
+        value: "off" # el plan gratuito se duerme: la cobranza la dispara GitHub Actions (.github/workflows/keepalive-cron.yml)
+      - key: TRUST_PROXY
+        value: "2"
+      - key: MESSAGING_WHATSAPP_PROVIDER
+        value: simulated
+      - key: MESSAGING_EMAIL_PROVIDER
+        value: resend
+      - key: DATABASE_URL
+        sync: false
+      - key: WEB_ORIGIN
+        sync: false
+      - key: APP_URL
+        sync: false
+      - key: CRON_SECRET
+        sync: false
+      - key: RESEND_API_KEY
+        sync: false
+      - key: RESEND_FROM
+        sync: false
