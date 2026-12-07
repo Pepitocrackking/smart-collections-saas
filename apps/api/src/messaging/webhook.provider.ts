@@ -9,6 +9,7 @@ import {
   type SendResult,
 } from "./message-provider";
 
+import { doFetch, type FetchResponse } from "../fetch-response";
 /**
  * Adaptador opcional: en vez de enviar el mensaje, avisa a un sistema externo (n8n, Make, Zapier…)
  * con un POST firmado (HMAC-SHA256) al webhook de la organización. Ese sistema se encarga de enviarlo.
@@ -51,9 +52,9 @@ export class WebhookProvider implements MessageProvider {
       ruleId: message.context.ruleId,
     });
 
-    let res: Response;
+    let res: FetchResponse;
     try {
-      res = await this.fetchImpl(webhookUrl, {
+      res = await doFetch(this.fetchImpl, webhookUrl, {
         method: "POST",
         headers: {
           "content-type": "application/json",

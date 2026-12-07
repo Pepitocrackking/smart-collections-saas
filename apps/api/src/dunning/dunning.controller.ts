@@ -3,6 +3,7 @@ import {
   Body,
   Controller,
   ForbiddenException,
+  Get,
   Headers,
   HttpCode,
   Post,
@@ -77,10 +78,25 @@ export class DunningController {
   @Post("run-all")
   @HttpCode(200)
   async runAll(@Headers("x-cron-secret") secret: string | undefined) {
+    this.assertCronSecret(secret);
+    return this.dunning.runAll();
+  }
+
+  /**
+   * Para Vercel Cron, que solo hace `GET` y envía `Authorization: Bearer $CRON_SECRET`.
+   * Mismo secreto y misma comparación en tiempo constante que `run-all`.
+   */
+  @Get("cron")
+  async cron(@Headers("authorization") authorization: string | undefined) {
+    const bearer = /^Bearer (.+)$/.exec(authorization ?? "")?.[1];
+    this.assertCronSecret(bearer);
+    return this.dunning.runAll();
+  }
+
+  private assertCronSecret(secret: string | undefined): void {
     const expected = this.config.get<string>("CRON_SECRET")?.trim();
     if (!expected) throw new ServiceUnavailableException("CRON_SECRET no está configurado.");
     if (!secret || !safeEqual(secret, expected))
       throw new UnauthorizedException("Secreto inválido.");
-    return this.dunning.runAll();
   }
 }

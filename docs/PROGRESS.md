@@ -9,10 +9,12 @@
 ## Siguiente paso (concreto)
 
 1. No quedan tareas en `docs/PLAN.md`. Ideas fuera de plan: exigir 2FA a los `owner` (hoy solo se recomienda), rate limiting por organización en el API, escaneo antivirus de comprobantes, notificación por correo de inicios de sesión nuevos.
-2. **Tú**: confirma en tu bandeja que llegaron los correos de prueba de Resend (la clave es de solo envío, no puedo leer la entrega por API).
+2. **Cloudflare R2** (bucket privado + token + `STORAGE_DRIVER=s3` y `S3_*` en **los dos** proyectos de Vercel), luego prueba de flujo completo en producción: importar `examples/odoo-invoices.csv`, abrir `/pay/<token>`, subir un comprobante y aprobarlo.
 3. **Recomendado**: rotar la contraseña de `neondb_owner` en Neon y la clave de Resend (ambas se mostraron en la conversación).
 
 ## Último avance
+
+2026-12-07 — **API desplegado en Vercel** (https://smart-collections-api.vercel.app) y web reapuntada a él. Verificado en producción: `/health` 200, cron sin secreto 401 / con secreto 200 (API→Neon), CORS solo para la web, cabeceras de seguridad, web→API («Enlace no válido» para un token inexistente). Nuevo `GET /dunning/cron` para Vercel Cron; tope de archivos 4 MB; 171 tests api y 85 shared en verde. **Falta**: R2 (comprobantes), dominio propio en Resend, prueba de flujo completo (importar → portal de pago) en producción.
 
 2026-12-07 — **Web desplegada en Vercel**: https://smart-collections-saas.vercel.app (cuenta `orlando-guerra`, despliegue por CLI, Neon de producción vacío). Registro y recuperación de contraseña probados en producción con Resend. **Falta**: alojar el API (Render/Koyeb), R2 para comprobantes, y poner sus URLs en Vercel (`NEXT_PUBLIC_API_URL`, `API_INTERNAL_URL`) + redesplegar.
 

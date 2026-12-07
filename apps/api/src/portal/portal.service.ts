@@ -190,7 +190,7 @@ export class PortalService {
     let receipt: ReturnType<typeof detectReceipt> = null;
     if (file) {
       if (file.size > RECEIPT_LIMITS.maxBytes) {
-        throw new BadRequestException("El comprobante supera los 5 MB.");
+        throw new BadRequestException("El comprobante supera los 4 MB.");
       }
       receipt = detectReceipt(file.buffer);
       if (!receipt) {

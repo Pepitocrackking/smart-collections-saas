@@ -81,12 +81,12 @@ describe("POST /imports/preview", () => {
       .expect(400);
   });
 
-  it("413 si el archivo supera 5 MB", async () => {
+  it("413 si el archivo supera 4 MB", async () => {
     app = await makeApp("owner");
     await request(app.getHttpServer())
       .post("/imports/preview")
       .set("Authorization", "Bearer valido")
-      .attach("file", Buffer.alloc(5 * 1024 * 1024 + 10, "a"), "grande.csv")
+      .attach("file", Buffer.alloc(4 * 1024 * 1024 + 10, "a"), "grande.csv")
       .expect(413);
   });
 

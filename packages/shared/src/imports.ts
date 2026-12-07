@@ -2,7 +2,7 @@ import { z } from "zod";
 
 /** Límites de la importación masiva (se validan en el API; la UI los muestra). */
 export const IMPORT_LIMITS = {
-  maxFileBytes: 5 * 1024 * 1024,
+  maxFileBytes: 4 * 1024 * 1024,
   maxRows: 5000,
   maxColumns: 50,
   previewRows: 10,

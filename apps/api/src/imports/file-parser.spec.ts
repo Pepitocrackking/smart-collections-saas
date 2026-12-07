@@ -63,7 +63,7 @@ describe("parseTabularFile · CSV", () => {
   it("rechaza archivos que superan el tamaño máximo", async () => {
     await expect(
       parseTabularFile("f.csv", Buffer.alloc(IMPORT_LIMITS.maxFileBytes + 1, "a")),
-    ).rejects.toThrow("5 MB");
+    ).rejects.toThrow("4 MB");
   });
 });
 

@@ -1,5 +1,6 @@
 import type { MessageChannel } from "@smart-collections/shared";
 
+import type { FetchResponse } from "../fetch-response";
 /** Lo que el motor de cobranza entrega a un proveedor para que lo envíe. */
 export interface OutboundMessage {
   /** Id del registro en `message_logs` (sirve de idempotency key en proveedores que la soportan). */
@@ -45,7 +46,7 @@ export function networkFailure(service: string, e: unknown): SendResult {
 }
 
 /** Texto de error de una respuesta (sin romper si no es JSON). */
-export async function readDetail(res: Response): Promise<string> {
+export async function readDetail(res: FetchResponse): Promise<string> {
   try {
     return (await res.text()).slice(0, 300);
   } catch {

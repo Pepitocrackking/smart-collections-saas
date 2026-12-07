@@ -75,14 +75,21 @@ Variables (las mismas en API **y** web): `STORAGE_DRIVER=s3`, `S3_BUCKET`, `S3_E
 curl -fsS -X POST https://<api>/dunning/run-all -H "X-Cron-Secret: $CRON_SECRET"
 ```
 
-## 3 bis. API gratis en Render (alternativa a Railway)
+## 3 bis. API gratis en Vercel (recomendada si no quieres Railway ni tarjeta)
 
-Railway ya no tiene plan gratuito permanente. En Render el API corre gratis, con una limitación: **se duerme a los 15 minutos sin tráfico** (despertar tarda hasta ~1 min) y su disco es efímero (por eso los comprobantes van a R2).
+El API (NestJS) corre como función de Vercel: gratis en el plan Hobby, sin tarjeta y **sin dormirse** (solo un arranque en frío de ~1 s). Es un segundo proyecto de Vercel, aparte de la web.
 
-1. En render.com: **New → Web Service → Public Git Repository** con `https://github.com/Pepitocrackking/smart-collections-saas` (el repo es público: no hace falta enlazar GitHub). O bien **New → Blueprint** con el `render.yaml` de la raíz.
-2. Runtime **Docker**, `Dockerfile` de la raíz, región **Virginia**, plan **Free**, health check `/health`. Variables: las de la sección 3 con `APP=api`, `DUNNING_CRON=off` y `TRUST_PROXY=2`. Render inyecta `PORT` y el API lo respeta (`API_PORT` tiene prioridad).
-3. Para que no se duerma y corra la cobranza diaria, `.github/workflows/keepalive-cron.yml` llama a `/health` cada 5 min y a `POST /dunning/run-all` a las 12:00 UTC (08:00 Caracas). En el repo: secreto `CRON_SECRET` (el mismo del API) y variable `API_URL` (`https://<api>.onrender.com`). Limitaciones: las ejecuciones programadas de GitHub llegan con retraso y se desactivan tras 60 días sin actividad en el repo; Render desaconseja los pings. Para algo con clientes reales, un plan de pago pequeño elimina todo esto.
-4. Pon la URL del API en Vercel (`NEXT_PUBLIC_API_URL` y `API_INTERNAL_URL`), **redespliega** la web y actualiza `WEB_ORIGIN`/`APP_URL` del API con la URL de la web.
+1. Proyecto nuevo con **Root Directory = `apps/api`**, _Framework Preset_ = **NestJS**, y los mismos _Install/Build Command_ de la web pero con `@smart-collections/api` (`cd ../.. && pnpm --filter "./packages/*" build && pnpm --filter @smart-collections/api build`).
+2. Variables: las de la sección 3 (`DATABASE_URL`, `WEB_ORIGIN`, `APP_URL`, `CRON_SECRET`, `TRUST_PROXY=2`, proveedores de mensajería y `STORAGE_DRIVER`/`S3_*`), con **`DUNNING_CRON=off`**: no hay proceso permanente, así que el cron interno no corre.
+3. La cobranza diaria la dispara **Vercel Cron** (`apps/api/vercel.json`: `GET /dunning/cron` a las 12:00 UTC = 08:00 Caracas). Vercel envía `Authorization: Bearer $CRON_SECRET`: el proyecto necesita la variable `CRON_SECRET`. El plan Hobby permite cron una vez al día como máximo.
+4. Con la URL del API (`https://<api>.vercel.app`) rellena `NEXT_PUBLIC_API_URL` y `API_INTERNAL_URL` en el proyecto de la web y **redespliega** la web.
+5. Límites de Vercel que condicionan al proyecto: **cuerpo de petición máx. 4,5 MB** (por eso los comprobantes y los CSV tienen tope de **4 MB**) y rate limiting por instancia (con varias instancias en caliente el límite real es mayor; añade `REDIS_URL` si importa).
+
+Despliegue desde tu máquina (sin enlazar GitHub): `VERCEL_ORG_ID=<equipo> VERCEL_PROJECT_ID=<id del proyecto api> vercel deploy --prod` desde la raíz del repo.
+
+## 3 ter. API gratis en Render (alternativa)
+
+Railway ya no tiene plan gratuito permanente. En Render el API corre gratis, pero **se duerme a los 15 minutos sin tráfico** (despertar tarda hasta ~1 min), su disco es efímero (los comprobantes van a R2) y pide tarjeta para verificar la cuenta. Usa el `render.yaml` de la raíz (o _New → Web Service → Public Git Repository_ con Docker, región **Virginia**, health check `/health`). Para que no se duerma y corra la cobranza, programa fuera una llamada a `/health` cada ≤10 min y a `POST /dunning/run-all` (con `X-Cron-Secret`) a diario (cron-job.org, GitHub Actions…). Render inyecta `PORT` y el API lo respeta.
 
 ## 4. Web en Vercel
 

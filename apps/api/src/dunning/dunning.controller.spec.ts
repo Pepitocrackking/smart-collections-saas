@@ -84,6 +84,26 @@ describe("DunningController", () => {
     await sinSecreto.close();
   });
 
+  it("GET /dunning/cron (Vercel Cron): solo con Authorization: Bearer <CRON_SECRET>; sin configurar → 503", async () => {
+    service.runAll.mockClear();
+    const app = await makeApp("owner", "super-secreto-largo");
+    const http = () => request(app.getHttpServer()).get("/dunning/cron");
+    await http().expect(401);
+    await http().set("Authorization", "super-secreto-largo").expect(401); // sin «Bearer»
+    await http().set("Authorization", "Bearer otro").expect(401);
+    expect(service.runAll).not.toHaveBeenCalled();
+    await http().set("Authorization", "Bearer super-secreto-largo").expect(200);
+    expect(service.runAll).toHaveBeenCalledTimes(1);
+    await app.close();
+
+    const sinSecreto = await makeApp("owner");
+    await request(sinSecreto.getHttpServer())
+      .get("/dunning/cron")
+      .set("Authorization", "Bearer x")
+      .expect(503);
+    await sinSecreto.close();
+  });
+
   it("POST /dunning/simulate: owner/admin, valida la fecha y nunca envía", async () => {
     const app = await makeApp("admin");
     const http = () => request(app.getHttpServer()).post("/dunning/simulate");

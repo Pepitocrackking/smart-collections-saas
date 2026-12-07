@@ -39,7 +39,7 @@ export function PaymentReportForm({ token, balanceUsd, rateBs }: Props) {
     const file = data.get("file");
     if (file instanceof File && file.size > 0) {
       if (file.size > RECEIPT_LIMITS.maxBytes) {
-        setResult({ ok: false, message: "El comprobante supera los 5 MB." });
+        setResult({ ok: false, message: "El comprobante supera los 4 MB." });
         return;
       }
       if (!(RECEIPT_LIMITS.mimeTypes as readonly string[]).includes(file.type)) {
@@ -163,7 +163,7 @@ export function PaymentReportForm({ token, balanceUsd, rateBs }: Props) {
       <Field
         label="Comprobante (opcional)"
         name="file"
-        hint="Foto o captura en JPG, PNG, WebP o un PDF. Máximo 5 MB."
+        hint="Foto o captura en JPG, PNG, WebP o un PDF. Máximo 4 MB."
       >
         <input
           id="file"

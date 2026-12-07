@@ -164,9 +164,9 @@ describe("POST /public/invoices/:token/reports", () => {
     await app.close();
   });
 
-  it("rechaza archivos de más de 5 MB", async () => {
+  it("rechaza archivos de más de 4 MB", async () => {
     const app = await makeApp();
-    const big = Buffer.concat([PNG, Buffer.alloc(5 * 1024 * 1024)]);
+    const big = Buffer.concat([PNG, Buffer.alloc(4 * 1024 * 1024)]);
     await post(app)
       .field("method", "zelle")
       .field("referenceNumber", "ZL-12345")

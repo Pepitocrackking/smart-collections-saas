@@ -7,6 +7,7 @@ import {
   type SendResult,
 } from "./message-provider";
 
+import { doFetch, type FetchResponse } from "../fetch-response";
 export interface EvolutionConfig {
   baseUrl: string;
   apiKey: string;
@@ -30,9 +31,9 @@ export class EvolutionApiProvider implements MessageProvider {
       return { ok: false, retryable: false, error: `Teléfono inválido: ${message.to}` };
     }
     const url = `${this.config.baseUrl.replace(/\/$/, "")}/message/sendText/${encodeURIComponent(this.config.instance)}`;
-    let res: Response;
+    let res: FetchResponse;
     try {
-      res = await this.fetchImpl(url, {
+      res = await doFetch(this.fetchImpl, url, {
         method: "POST",
         headers: { "content-type": "application/json", apikey: this.config.apiKey },
         body: JSON.stringify({ number, text: message.body }),

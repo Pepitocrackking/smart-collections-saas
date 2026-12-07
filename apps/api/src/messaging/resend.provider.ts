@@ -7,6 +7,7 @@ import {
   type SendResult,
 } from "./message-provider";
 
+import { doFetch, type FetchResponse } from "../fetch-response";
 export interface ResendConfig {
   apiKey: string;
   from: string;
@@ -24,24 +25,28 @@ export class ResendProvider implements MessageProvider {
   ) {}
 
   async send(message: OutboundMessage): Promise<SendResult> {
-    let res: Response;
+    let res: FetchResponse;
     try {
-      res = await this.fetchImpl(`${this.config.baseUrl ?? "https://api.resend.com"}/emails`, {
-        method: "POST",
-        headers: {
-          "content-type": "application/json",
-          authorization: `Bearer ${this.config.apiKey}`,
-          // el mismo mensaje reintentado no se envía dos veces
-          "idempotency-key": message.id,
+      res = await doFetch(
+        this.fetchImpl,
+        `${this.config.baseUrl ?? "https://api.resend.com"}/emails`,
+        {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            authorization: `Bearer ${this.config.apiKey}`,
+            // el mismo mensaje reintentado no se envía dos veces
+            "idempotency-key": message.id,
+          },
+          body: JSON.stringify({
+            from: this.config.from,
+            to: [message.to],
+            subject: message.subject,
+            text: message.body,
+          }),
+          signal: AbortSignal.timeout(this.timeoutMs),
         },
-        body: JSON.stringify({
-          from: this.config.from,
-          to: [message.to],
-          subject: message.subject,
-          text: message.body,
-        }),
-        signal: AbortSignal.timeout(this.timeoutMs),
-      });
+      );
     } catch (e) {
       return networkFailure("Resend", e);
     }

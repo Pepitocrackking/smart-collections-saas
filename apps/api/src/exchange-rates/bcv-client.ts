@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { doFetch, type FetchResponse } from "../fetch-response";
 /** Respuesta de DolarApi (`/v1/dolares/oficial`): solo usamos el promedio (o la venta). */
 const bcvResponseSchema = z
   .object({
@@ -16,9 +17,9 @@ export async function fetchBcvRate(
   fetchImpl: typeof fetch = fetch,
   timeoutMs = 8000,
 ): Promise<number> {
-  let res: Response;
+  let res: FetchResponse;
   try {
-    res = await fetchImpl(url, {
+    res = await doFetch(fetchImpl, url, {
       headers: { accept: "application/json" },
       signal: AbortSignal.timeout(timeoutMs),
     });

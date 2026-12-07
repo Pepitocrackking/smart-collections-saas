@@ -127,7 +127,7 @@ export async function parseXlsx(buffer: Buffer): Promise<ParsedTable> {
 export async function parseTabularFile(fileName: string, buffer: Buffer): Promise<ParsedTable> {
   if (buffer.length === 0) throw new BadRequestException("El archivo está vacío.");
   if (buffer.length > IMPORT_LIMITS.maxFileBytes) {
-    throw new PayloadTooLargeException("El archivo supera el tamaño máximo de 5 MB.");
+    throw new PayloadTooLargeException("El archivo supera el tamaño máximo de 4 MB.");
   }
   const format = detectFormat(fileName);
   return format === "csv" ? parseCsv(buffer) : parseXlsx(buffer);

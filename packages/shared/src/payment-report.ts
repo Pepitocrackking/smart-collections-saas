@@ -7,7 +7,7 @@ export type PaymentCurrency = z.infer<typeof paymentCurrencySchema>;
 
 /** Límites del comprobante que sube el cliente desde el portal. */
 export const RECEIPT_LIMITS = {
-  maxBytes: 5 * 1024 * 1024,
+  maxBytes: 4 * 1024 * 1024,
   mimeTypes: ["image/jpeg", "image/png", "image/webp", "application/pdf"],
 } as const;
 
