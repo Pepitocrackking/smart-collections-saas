@@ -9,10 +9,12 @@
 ## Siguiente paso (concreto)
 
 1. No quedan tareas en `docs/PLAN.md`. Ideas fuera de plan: exigir 2FA a los `owner` (hoy solo se recomienda), rate limiting por organización en el API, escaneo antivirus de comprobantes, notificación por correo de inicios de sesión nuevos.
-2. **Resend (pendiente, solo faltan tus credenciales)**: rellena `RESEND_API_KEY` y `MAIL_TEST_TO` en `.env.neon` (ver «Validación Neon + Resend» en `docs/DECISIONS.md`); luego se prueba recuperación de contraseña y un recordatorio de cobranza por correo real.
-3. **Recomendado**: rotar la contraseña de `neondb_owner` en Neon (la cadena de conexión se mostró en la conversación al validar).
+2. **Tú**: confirma en tu bandeja que llegaron los correos de prueba de Resend (la clave es de solo envío, no puedo leer la entrega por API).
+3. **Recomendado**: rotar la contraseña de `neondb_owner` en Neon y la clave de Resend (ambas se mostraron en la conversación).
 
 ## Último avance
+
+2026-12-07 — **Resend validado con correo real** (ver DECISIONS): correo directo, recuperación de contraseña de punta a punta contra Neon (token de un solo uso) y recordatorio de cobranza por `POST /dunning/run` (2 correos `sent` por Resend, 1 WhatsApp simulado). Falta solo que confirmes la llegada a tu bandeja.
 
 2026-12-07 — **Neon real validado** (proyecto desechable `us-east-1`). 15 migraciones y seed aplicados (migración con cadena directa, app con la _pooled_). Contra Neon: 16 tests db, 170 tests api (con Redis local) y 58 e2e en verde; 3 e2e superaban 30 s por latencia (~100 ms/consulta) y pasan con `E2E_TIMEOUT_MS=120000`. Dos pruebas dependían del entorno local (nombre del propietario y reloj) y se corrigieron; el código no cambió. **No verificado**: Resend (falta `RESEND_API_KEY`), pgTAP (solo corre en local, ya verde antes).
 
@@ -108,4 +110,4 @@ pnpm docker:up     # web + api en Docker
 
 ## Bloqueos / pendientes del usuario
 
-Falta la clave de **Resend** (`RESEND_API_KEY`, `MAIL_TEST_TO` en `.env.neon`, no en el chat). Neon ya está validado.
+Confirmar en la bandeja los correos de prueba; rotar la clave de Resend y la contraseña de Neon. Neon y Resend ya están validados.
