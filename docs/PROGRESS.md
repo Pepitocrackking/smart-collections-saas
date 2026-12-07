@@ -14,6 +14,8 @@
 
 ## Último avance
 
+2026-12-07 — **Web desplegada en Vercel**: https://smart-collections-saas.vercel.app (cuenta `orlando-guerra`, despliegue por CLI, Neon de producción vacío). Registro y recuperación de contraseña probados en producción con Resend. **Falta**: alojar el API (Render/Koyeb), R2 para comprobantes, y poner sus URLs en Vercel (`NEXT_PUBLIC_API_URL`, `API_INTERNAL_URL`) + redesplegar.
+
 2026-12-07 — **Resend validado con correo real** (ver DECISIONS): correo directo, recuperación de contraseña de punta a punta contra Neon (token de un solo uso) y recordatorio de cobranza por `POST /dunning/run` (2 correos `sent` por Resend, 1 WhatsApp simulado). Falta solo que confirmes la llegada a tu bandeja.
 
 2026-12-07 — **Neon real validado** (proyecto desechable `us-east-1`). 15 migraciones y seed aplicados (migración con cadena directa, app con la _pooled_). Contra Neon: 16 tests db, 170 tests api (con Redis local) y 58 e2e en verde; 3 e2e superaban 30 s por latencia (~100 ms/consulta) y pasan con `E2E_TIMEOUT_MS=120000`. Dos pruebas dependían del entorno local (nombre del propietario y reloj) y se corrigieron; el código no cambió. **No verificado**: Resend (falta `RESEND_API_KEY`), pgTAP (solo corre en local, ya verde antes).

@@ -24,3 +24,5 @@ playwright-report/
 
 # comprobantes en disco local (desarrollo)
 .storage/
+
+.vercel
