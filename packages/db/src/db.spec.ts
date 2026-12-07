@@ -41,9 +41,12 @@ describe("withUser (RLS)", () => {
       const r = await tx.execute(sql`select current_user as u, auth.uid() as uid`);
       expect(r.rows[0]).toEqual({ u: "authenticated", uid: OWNER_A });
     });
+    // El propietario depende del entorno ("app" en local, "neondb_owner" en Neon): lo que
+    // importa es que NO quede como "authenticated" ni arrastre las claims del usuario.
+    const owner = decodeURIComponent(new globalThis.URL(URL).username);
     for (let i = 0; i < 5; i++) {
       const r = await db.admin.execute(sql`select current_user as u, auth.uid() as uid`);
-      expect(r.rows[0]).toEqual({ u: "app", uid: null });
+      expect(r.rows[0]).toEqual({ u: owner, uid: null });
     }
   });
 

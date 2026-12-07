@@ -17,6 +17,8 @@ let resolver: SessionResolver;
 let guard: AuthGuard;
 const created: string[] = [];
 
+// Los relojes de la app y de la base pueden diferir unos segundos (Neon vs. esta máquina):
+// una sesión «expirada» debe estarlo con margen holgado.
 async function makeSession(userId: string, expiresInMs: number) {
   const token = randomBytes(24).toString("hex");
   await dbs.db.admin
@@ -62,7 +64,7 @@ describe("SessionResolver contra auth.sessions", () => {
 
   it("null si el token no existe o la sesión expiró", async () => {
     expect(await resolver.resolve("no-existe")).toBeNull();
-    expect(await resolver.resolve(await makeSession(OWNER_A, -1000))).toBeNull();
+    expect(await resolver.resolve(await makeSession(OWNER_A, -3_600_000))).toBeNull();
   });
 });
 
@@ -79,7 +81,7 @@ describe("AuthGuard con la base real", () => {
     await expect(guard.canActivate(ctx("Bearer falso").context)).rejects.toBeInstanceOf(
       UnauthorizedException,
     );
-    const expired = await makeSession(OWNER_A, -1000);
+    const expired = await makeSession(OWNER_A, -3_600_000);
     await expect(guard.canActivate(ctx(`Bearer ${expired}`).context)).rejects.toBeInstanceOf(
       UnauthorizedException,
     );

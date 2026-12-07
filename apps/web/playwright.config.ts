@@ -10,6 +10,8 @@ export default defineConfig({
   fullyParallel: false,
   workers: 1,
   retries: 0,
+  // Contra una base remota (Neon, ~100 ms por consulta) los flujos largos pasan de 30 s: E2E_TIMEOUT_MS=120000
+  timeout: Number(process.env.E2E_TIMEOUT_MS ?? 30_000),
   reporter: [["list"]],
   use: { baseURL: `http://localhost:${PORT}`, trace: "retain-on-failure" },
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],

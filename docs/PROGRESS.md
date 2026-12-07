@@ -9,9 +9,12 @@
 ## Siguiente paso (concreto)
 
 1. No quedan tareas en `docs/PLAN.md`. Ideas fuera de plan: exigir 2FA a los `owner` (hoy solo se recomienda), rate limiting por organización en el API, escaneo antivirus de comprobantes, notificación por correo de inicios de sesión nuevos.
-2. **Tú (Neon real, pendiente)**: crea el proyecto en Neon, pon la cadena _pooled_ en `DATABASE_URL` y corre `pnpm pg:migrate` (ver `docs/DEPLOY.md` §1); luego `pnpm pg:seed` y los e2e contra esa base.
+2. **Resend (pendiente, solo faltan tus credenciales)**: rellena `RESEND_API_KEY` y `MAIL_TEST_TO` en `.env.neon` (ver «Validación Neon + Resend» en `docs/DECISIONS.md`); luego se prueba recuperación de contraseña y un recordatorio de cobranza por correo real.
+3. **Recomendado**: rotar la contraseña de `neondb_owner` en Neon (la cadena de conexión se mostró en la conversación al validar).
 
 ## Último avance
+
+2026-12-07 — **Neon real validado** (proyecto desechable `us-east-1`). 15 migraciones y seed aplicados (migración con cadena directa, app con la _pooled_). Contra Neon: 16 tests db, 170 tests api (con Redis local) y 58 e2e en verde; 3 e2e superaban 30 s por latencia (~100 ms/consulta) y pasan con `E2E_TIMEOUT_MS=120000`. Dos pruebas dependían del entorno local (nombre del propietario y reloj) y se corrigieron; el código no cambió. **No verificado**: Resend (falta `RESEND_API_KEY`), pgTAP (solo corre en local, ya verde antes).
 
 2026-12-05 — **Fase 12 COMPLETA** (tag `fase-12`, release `v2.1.0`), cierre 12.7: README, DEPLOY, SECURITY y DECISIONS al día; **Docker Compose verificado** de punta a punta con las dependencias nuevas (login → dashboard → /dashboard/seguridad, 0 violaciones de CSP, CSP con nonce en la cabecera). La verificación destapó un defecto de la 12.2 y se corrigió antes de cerrar: sin proxy de confianza todos compartían el cubo de IP «directo» y 30 intentos fallidos de un atacante bloqueaban el login de todos; ahora sin IP fiable solo rigen los límites por correo (nuevo e2e). Verificado: 85 tests shared, 16 db, 8 storage, 170 api (con Redis real), 150 pgTAP, **58 e2e** en `enforce`, lint, prettier, typecheck, build. **No verificado**: correo real por Resend ni Neon real (no hay claves).
 
@@ -105,4 +108,4 @@ pnpm docker:up     # web + api en Docker
 
 ## Bloqueos / pendientes del usuario
 
-Para validar de verdad la migración falta una base **Neon real**: crea el proyecto y pon su cadena _pooled_ en `DATABASE_URL` (en tu `.env`, no en el chat). Ver «Siguiente paso».
+Falta la clave de **Resend** (`RESEND_API_KEY`, `MAIL_TEST_TO` en `.env.neon`, no en el chat). Neon ya está validado.
