@@ -1,8 +1,16 @@
 import { z } from "zod";
 import { invoiceStatusSchema } from "./enums";
 import { normalizePhone } from "./domain";
+import { VE_BANK_LABELS } from "./banks";
 
 const optionalText = (max = 200) => z.string().trim().max(max).optional();
+
+/** El banco solo puede ser uno de la lista (VE_BANKS): nada de texto libre. */
+const optionalBank = z
+  .string()
+  .trim()
+  .refine((v) => VE_BANK_LABELS.includes(v), "Elige un banco de la lista")
+  .optional();
 
 export const phoneSchema = z.string({ error: "Requerido" }).transform((v, ctx) => {
   const phone = normalizePhone(v);
@@ -45,10 +53,10 @@ export const organizationInputSchema = z.object({
   name: z.string({ error: "Requerido" }).trim().min(2, "Mínimo 2 caracteres").max(120),
   zelle_email: z.string().trim().email("Correo inválido").optional(),
   zelle_titular: optionalText(120),
-  pm_banco: optionalText(80),
+  pm_banco: optionalBank,
   pm_telefono: optionalText(30),
   pm_cedula_rif: optionalText(30),
-  tr_banco: optionalText(80),
+  tr_banco: optionalBank,
   tr_cuenta: optionalText(40),
   tr_titular: optionalText(120),
   tr_rif: optionalText(30),

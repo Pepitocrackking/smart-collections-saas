@@ -179,7 +179,7 @@ export function PaymentReportForm({ token, balanceUsd, rateBs }: Props) {
       <button
         type="submit"
         disabled={pending}
-        className="rounded-md bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm outline-none transition hover:bg-indigo-700 focus:ring-2 focus:ring-indigo-200 disabled:opacity-60"
+        className="btn-primary rounded-lg px-4 py-2.5 text-sm font-semibold text-white outline-none focus:ring-4 focus:ring-indigo-200 disabled:opacity-60"
       >
         {pending ? "Enviando…" : "Ya pagué: enviar reporte"}
       </button>

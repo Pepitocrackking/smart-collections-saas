@@ -11,3 +11,4 @@ export * from "./dunning";
 export * from "./dashboard";
 export * from "./mailer";
 export * from "./rate-limit";
+export * from "./banks";

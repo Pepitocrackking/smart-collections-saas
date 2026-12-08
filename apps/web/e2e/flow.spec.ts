@@ -1,4 +1,5 @@
 import { expect, test } from "./fixtures";
+import { acceptConfirm } from "./helpers";
 
 test("registro → organización → deudor → factura → pagada", async ({ page }) => {
   const email = `e2e-${Date.now()}@smartcollections.test`;
@@ -60,8 +61,8 @@ test("registro → organización → deudor → factura → pagada", async ({ pa
   // Marcar como pagada
   await page.goto("/dashboard/facturas");
   await page.getByRole("link", { name: "E2E-001" }).click();
-  page.once("dialog", (d) => d.accept());
   await page.getByRole("button", { name: "Marcar como pagada" }).click();
+  await acceptConfirm(page);
   // esperar a que la acción termine (el botón desaparece al revalidar) antes de navegar
   await expect(page.getByRole("button", { name: "Marcar como pagada" })).toHaveCount(0);
   await page.goto("/dashboard/facturas?estado=paid");

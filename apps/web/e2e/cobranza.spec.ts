@@ -1,5 +1,5 @@
 import { expect, test } from "./fixtures";
-import { login, logout } from "./helpers";
+import { acceptConfirm, login, logout } from "./helpers";
 
 test("cobranza: lista las reglas escalonadas del seed en orden", async ({ page }) => {
   await login(page, "demo@smartcollections.test");
@@ -67,8 +67,8 @@ test("cobranza: crear, validar, pausar, editar y eliminar una regla", async ({ p
   await expect(page.getByText("Regla actualizada.")).toBeVisible();
 
   // Eliminar
-  page.once("dialog", (d) => d.accept());
   await page.getByRole("button", { name: "Eliminar regla" }).click();
+  await acceptConfirm(page);
   await expect(page).toHaveURL(/\/dashboard\/cobranza$/);
   await expect(page.getByText(`${name} editada`)).toHaveCount(0);
 });
@@ -163,8 +163,8 @@ test("configuración: contacto del gerente y secreto del webhook (solo owner/adm
   expect(secret).toMatch(/^[0-9a-f]{64}$/);
 
   // Regenerar cambia el secreto
-  page.once("dialog", (d) => d.accept());
   await page.getByRole("button", { name: "Regenerar" }).click();
+  await acceptConfirm(page);
   await expect(page.getByTestId("webhook-secret")).not.toHaveText(secret);
 
   // El viewer no lo ve (ni siquiera con la URL configurada)

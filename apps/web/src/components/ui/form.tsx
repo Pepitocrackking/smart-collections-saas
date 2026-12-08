@@ -1,10 +1,12 @@
 "use client";
 
 import { useFormStatus } from "react-dom";
-import type { ComponentProps, ReactNode } from "react";
+import { useEffect, type ComponentProps, type ReactNode } from "react";
+import { Loader2 } from "lucide-react";
+import { toast } from "sonner";
 
 const base =
-  "w-full rounded-md border bg-white px-3 py-2 text-sm shadow-sm outline-none transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 disabled:bg-slate-100";
+  "w-full rounded-lg border bg-white px-3 py-2 text-sm shadow-sm outline-none transition hover:border-indigo-300 focus:border-indigo-500 focus:ring-4 focus:ring-indigo-100 disabled:bg-slate-100";
 
 export function Field({
   label,
@@ -78,25 +80,38 @@ export function SubmitButton({
   const { pending } = useFormStatus();
   const color =
     variant === "danger"
-      ? "bg-red-600 hover:bg-red-700 focus:ring-red-200"
-      : "bg-indigo-600 hover:bg-indigo-700 focus:ring-indigo-200";
+      ? "bg-red-600 transition hover:bg-red-700 focus:ring-red-200"
+      : "btn-primary focus:ring-indigo-200";
   return (
     <button
       type="submit"
       disabled={pending}
-      className={`rounded-md px-4 py-2 text-sm font-semibold text-white shadow-sm outline-none transition focus:ring-2 disabled:opacity-60 ${color}`}
+      className={`inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold text-white shadow-sm outline-none focus:ring-4 disabled:opacity-60 ${color}`}
     >
+      {pending && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}
       {pending ? pendingText : children}
     </button>
   );
 }
 
 export function FormMessage({ state }: { state: { ok?: boolean; message?: string } }) {
+  // Además del aviso en línea (accesible, queda en pantalla) sale una alerta breve arriba a la derecha.
+  // El texto es corto y distinto del mensaje para no duplicarlo.
+  useEffect(() => {
+    if (!state.message) return;
+    if (state.ok) toast.success("Cambios guardados");
+    else toast.error("Revisa el formulario");
+  }, [state]);
+
   if (!state.message) return null;
   return (
     <p
       role={state.ok ? "status" : "alert"}
-      className={`rounded-md px-3 py-2 text-sm ${state.ok ? "bg-emerald-50 text-emerald-700" : "bg-red-50 text-red-700"}`}
+      className={`rounded-lg px-3 py-2 text-sm ring-1 ring-inset ${
+        state.ok
+          ? "bg-emerald-50 text-emerald-700 ring-emerald-200"
+          : "bg-red-50 text-red-700 ring-red-200"
+      }`}
     >
       {state.message}
     </p>

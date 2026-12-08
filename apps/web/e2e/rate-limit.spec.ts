@@ -73,6 +73,7 @@ test("«olvidé mi contraseña»: a partir de la 4.ª petición no se envía má
 test("sin proxy de confianza no hay límite por IP: 32 intentos fallidos de un atacante no dejan fuera a los demás", async ({
   page,
 }) => {
+  test.setTimeout(90_000); // 33 inicios de sesión seguidos
   // Sin WEB_TRUST_PROXY todas las peticiones «vienen de la misma IP»: un cubo compartido por IP
   // dejaría que el límite de 30 intentos bloqueara el login de todos (DoS). Solo cuentan los límites
   // por correo, que son por cuenta.

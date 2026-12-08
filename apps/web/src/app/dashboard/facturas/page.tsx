@@ -78,8 +78,8 @@ export default async function InvoicesPage({
               aria-current={active ? "true" : undefined}
               className={`rounded-full border px-3 py-1 text-sm ${
                 active
-                  ? "border-indigo-600 bg-indigo-600 text-white"
-                  : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
+                  ? "border-transparent bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow-md shadow-indigo-500/30"
+                  : "border-indigo-200 bg-white/80 text-slate-700 transition hover:-translate-y-0.5 hover:border-indigo-400 hover:bg-indigo-50"
               }`}
             >
               {f.label}
@@ -99,8 +99,8 @@ export default async function InvoicesPage({
           cta="Nueva factura"
         />
       ) : (
-        <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white shadow-sm">
-          <table className="w-full text-left text-sm">
+        <div className="table-shell">
+          <table className="data-table w-full text-left text-sm">
             <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
               <tr>
                 <th className="px-4 py-3">Factura</th>
@@ -113,7 +113,7 @@ export default async function InvoicesPage({
             </thead>
             <tbody className="divide-y divide-slate-100">
               {invoices.map((i) => (
-                <tr key={i.id} className="hover:bg-slate-50">
+                <tr key={i.id} className="">
                   <td className="px-4 py-3 font-medium">
                     <Link
                       href={`/dashboard/facturas/${i.id}`}

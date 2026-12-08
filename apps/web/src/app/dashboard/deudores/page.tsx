@@ -67,8 +67,8 @@ export default async function DebtorsPage({
           cta="Nuevo deudor"
         />
       ) : (
-        <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white shadow-sm">
-          <table className="w-full text-left text-sm">
+        <div className="table-shell">
+          <table className="data-table w-full text-left text-sm">
             <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
               <tr>
                 <th className="px-4 py-3">Nombre</th>
@@ -79,7 +79,7 @@ export default async function DebtorsPage({
             </thead>
             <tbody className="divide-y divide-slate-100">
               {debtors.map((d) => (
-                <tr key={d.id} className="hover:bg-slate-50">
+                <tr key={d.id} className="">
                   <td className="px-4 py-3 font-medium">
                     <Link
                       href={`/dashboard/deudores/${d.id}`}

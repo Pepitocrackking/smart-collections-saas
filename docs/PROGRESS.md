@@ -14,6 +14,8 @@
 
 ## Último avance
 
+2026-12-08 — **Rediseño del front** (paleta índigo→violeta→fucsia, fondo con degradados, menú lateral oscuro con borde luminoso animado e iconos, tablas animadas, login/registro en pantalla dividida con panel animado, alertas con `sonner`, diálogo de confirmación propio, animaciones con `motion`, iconos `lucide-react`) y **bancos elegibles** (lista cerrada `VE_BANKS` validada en el servidor; antes era texto libre). 88 tests shared y 58 e2e en verde, 0 violaciones de CSP.
+
 2026-12-07 — **Producción completa en Vercel, sin R2**: driver `blob` (Vercel Blob privado) para los comprobantes en web y API. Flujo extremo a extremo verificado en producción con navegador real (registro → factura → pago con comprobante desde el portal → aprobación → factura pagada; comprobante idéntico byte a byte; sin sesión → /login; 0 violaciones de CSP). 171 tests api, 13 storage, 85 shared. **Falta**: dominio propio en Resend (hoy solo envía a tu correo), rotar la clave de Resend y la contraseña de Neon, contraseña de tu cuenta (enlace del correo), WhatsApp real (Evolution API).
 
 2026-12-07 — **API desplegado en Vercel** (https://smart-collections-api.vercel.app) y web reapuntada a él. Verificado en producción: `/health` 200, cron sin secreto 401 / con secreto 200 (API→Neon), CORS solo para la web, cabeceras de seguridad, web→API («Enlace no válido» para un token inexistente). Nuevo `GET /dunning/cron` para Vercel Cron; tope de archivos 4 MB; 171 tests api y 85 shared en verde. **Falta**: R2 (comprobantes), dominio propio en Resend, prueba de flujo completo (importar → portal de pago) en producción.

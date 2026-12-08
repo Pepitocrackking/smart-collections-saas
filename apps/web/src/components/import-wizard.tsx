@@ -209,7 +209,7 @@ export function ImportWizard() {
               type="button"
               disabled={!ready || validating}
               onClick={() => void onValidate()}
-              className="rounded-md bg-indigo-600 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-indigo-700 disabled:opacity-60"
+              className="btn-primary rounded-lg px-4 py-2 text-sm font-semibold text-white disabled:opacity-60"
             >
               {validating ? "Validando…" : "Validar datos"}
             </button>

@@ -47,7 +47,7 @@ function Activate({
         <button
           type="button"
           onClick={onDone}
-          className="self-start rounded-md bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700"
+          className="self-start btn-primary rounded-lg px-4 py-2 text-sm font-semibold text-white"
         >
           Ya los guardé
         </button>

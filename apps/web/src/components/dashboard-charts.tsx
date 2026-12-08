@@ -16,7 +16,7 @@ import {
 import { formatPct, formatUsd } from "@smart-collections/shared";
 
 // Serie única: slot 1 de la paleta categórica de dataviz (azul). Gris recesivo para rejilla y ejes.
-const SERIES = "#257de0";
+const SERIES = "#4f46e5";
 const GRID = "#e2e8f0";
 const AXIS = "#64748b";
 
@@ -138,7 +138,7 @@ function AmountBars({ data, empty }: { data: BarPoint[]; empty: boolean }) {
           tickFormatter={compactUsd}
         />
         <Tooltip
-          cursor={{ fill: "#f1f5f9" }}
+          cursor={{ fill: "#eef2ff" }}
           content={({ active, payload }: TipProps) => {
             if (!active || !payload?.length) return null;
             const d = payload[0]!.payload as BarPoint;
@@ -153,7 +153,7 @@ function AmountBars({ data, empty }: { data: BarPoint[]; empty: boolean }) {
             );
           }}
         />
-        <Bar dataKey="amount" fill={SERIES} radius={[4, 4, 0, 0]} maxBarSize={56}>
+        <Bar dataKey="amount" fill={SERIES} radius={[8, 8, 0, 0]} maxBarSize={56}>
           <LabelList
             dataKey="amount"
             position="top"

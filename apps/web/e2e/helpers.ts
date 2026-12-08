@@ -77,3 +77,12 @@ export function totp(secretBase32: string, at = Date.now()): string {
   const bin = hmac.readUInt32BE(offset) & 0x7fffffff;
   return String(bin % 1_000_000).padStart(6, "0");
 }
+
+/** Acepta el diálogo de confirmación propio de la app (sustituye al `confirm()` del navegador). */
+export async function acceptConfirm(page: Page, expectedText?: string | RegExp) {
+  const dialog = page.getByRole("alertdialog");
+  await expect(dialog).toBeVisible();
+  if (expectedText) await expect(dialog).toContainText(expectedText);
+  await dialog.getByRole("button", { name: "Confirmar" }).click();
+  await expect(dialog).toBeHidden();
+}

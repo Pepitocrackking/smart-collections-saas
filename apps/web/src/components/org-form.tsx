@@ -1,9 +1,14 @@
 "use client";
 
 import { useActionState } from "react";
-import { flattenPaymentMethods, type PaymentMethodsInfo } from "@smart-collections/shared";
+import {
+  VE_BANK_LABELS,
+  flattenPaymentMethods,
+  resolveBank,
+  type PaymentMethodsInfo,
+} from "@smart-collections/shared";
 import type { FormState } from "@/lib/forms";
-import { Field, FormMessage, Input, SubmitButton } from "@/components/ui/form";
+import { Field, FormMessage, Input, Select, SubmitButton } from "@/components/ui/form";
 
 type Props = {
   action: (prev: FormState, formData: FormData) => Promise<FormState>;
@@ -43,6 +48,26 @@ export function OrgForm({ action, initial, submitLabel, showWebhook, readOnly }:
     </Field>
   );
 
+  // El banco se elige de una lista cerrada (también se valida en el servidor). Un valor anterior escrito
+  // a mano se traduce a su banco de la lista si coincide; si no, queda sin elegir.
+  const bank = (name: "pm_banco" | "tr_banco") => (
+    <Field label="Banco" name={name} error={err[name]} hint="Elige de la lista.">
+      <Select
+        name={name}
+        defaultValue={resolveBank(defaults[name])}
+        error={err[name]}
+        disabled={readOnly}
+      >
+        <option value="">Selecciona un banco…</option>
+        {VE_BANK_LABELS.map((label) => (
+          <option key={label} value={label}>
+            {label}
+          </option>
+        ))}
+      </Select>
+    </Field>
+  );
+
   return (
     <form action={formAction} className="flex flex-col gap-6">
       <FormMessage state={state} />
@@ -73,7 +98,7 @@ export function OrgForm({ action, initial, submitLabel, showWebhook, readOnly }:
         <legend className="mb-2 text-sm font-semibold uppercase tracking-wide text-slate-500">
           Pago Móvil
         </legend>
-        {text("pm_banco", "Banco")}
+        {bank("pm_banco")}
         {text("pm_telefono", "Teléfono")}
         {text("pm_cedula_rif", "Cédula / RIF")}
       </fieldset>
@@ -82,7 +107,7 @@ export function OrgForm({ action, initial, submitLabel, showWebhook, readOnly }:
         <legend className="mb-2 text-sm font-semibold uppercase tracking-wide text-slate-500">
           Transferencia bancaria
         </legend>
-        {text("tr_banco", "Banco")}
+        {bank("tr_banco")}
         {text("tr_cuenta", "Número de cuenta")}
         {text("tr_titular", "Titular")}
         {text("tr_rif", "RIF")}

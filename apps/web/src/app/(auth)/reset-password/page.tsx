@@ -18,7 +18,7 @@ export default async function ResetPasswordPage({
         </p>
         <Link
           href="/forgot-password"
-          className="block rounded-md bg-indigo-600 px-3 py-2 text-center text-sm font-medium text-white hover:bg-indigo-700"
+          className="block btn-primary rounded-lg px-3 py-2 text-center text-sm font-semibold text-white"
         >
           Pedir otro enlace
         </Link>

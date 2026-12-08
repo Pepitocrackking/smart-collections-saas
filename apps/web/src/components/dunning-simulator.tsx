@@ -110,7 +110,7 @@ export function DunningSimulator() {
             type="button"
             onClick={simulate}
             disabled={pending}
-            className="rounded-md bg-indigo-600 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-indigo-700 disabled:opacity-60"
+            className="btn-primary rounded-lg px-4 py-2 text-sm font-semibold text-white disabled:opacity-60"
           >
             {pending ? "Simulando…" : "Simular ejecución diaria"}
           </button>

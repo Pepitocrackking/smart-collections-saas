@@ -1,1 +1,214 @@
 @import "tailwindcss";
+
+/* ───────────────────────── Paleta y tipografía ─────────────────────────
+   Marca: índigo → violeta → fucsia, con cian como destello. Se usan las escalas de Tailwind
+   (indigo/violet/fuchsia/cyan) para no inventar colores nuevos. */
+@theme {
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-jakarta), var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+
+  --animate-float: float 9s ease-in-out infinite;
+  --animate-float-slow: float 14s ease-in-out infinite reverse;
+  --animate-fade-up: fade-up 0.5s cubic-bezier(0.22, 1, 0.36, 1) both;
+  --animate-shimmer: shimmer 2.8s linear infinite;
+  --animate-gradient: gradient-pan 14s ease infinite;
+
+  @keyframes float {
+    0%,
+    100% {
+      transform: translate3d(0, 0, 0) scale(1);
+    }
+    50% {
+      transform: translate3d(2.5rem, -2rem, 0) scale(1.12);
+    }
+  }
+  @keyframes fade-up {
+    from {
+      opacity: 0;
+      transform: translateY(10px);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+  @keyframes shimmer {
+    to {
+      background-position: 200% 0;
+    }
+  }
+  @keyframes gradient-pan {
+    0%,
+    100% {
+      background-position: 0% 50%;
+    }
+    50% {
+      background-position: 100% 50%;
+    }
+  }
+}
+
+/* ───────────────────────── Fondo con vida ───────────────────────── */
+body {
+  background-color: #f5f6fe;
+  background-image:
+    radial-gradient(48rem 32rem at 100% -8%, rgb(99 102 241 / 0.16), transparent 65%),
+    radial-gradient(40rem 30rem at -8% 108%, rgb(168 85 247 / 0.14), transparent 65%),
+    radial-gradient(28rem 20rem at 55% 40%, rgb(34 211 238 / 0.07), transparent 70%);
+  background-attachment: fixed;
+}
+
+::selection {
+  background: rgb(99 102 241 / 0.25);
+}
+
+/* ───────────────────────── Borde luminoso animado ─────────────────────────
+   Un degradado que corre por el borde del elemento (menú lateral, tarjeta de login). */
+.glow-border {
+  position: relative;
+}
+.glow-border::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1.5px;
+  background: linear-gradient(120deg, #6366f1, #a855f7, #ec4899, #22d3ee, #6366f1);
+  background-size: 300% 300%;
+  animation: gradient-pan 7s linear infinite;
+  -webkit-mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  pointer-events: none;
+}
+
+/* ───────────────────────── Tarjetas ───────────────────────── */
+.card-lift {
+  transition:
+    transform 0.25s ease,
+    box-shadow 0.25s ease,
+    border-color 0.25s ease;
+}
+.card-lift:hover {
+  transform: translateY(-2px);
+  border-color: rgb(165 180 252);
+  box-shadow: 0 12px 28px -12px rgb(79 70 229 / 0.35);
+}
+
+/* ───────────────────────── Botón principal con brillo ───────────────────────── */
+.btn-primary {
+  position: relative;
+  overflow: hidden;
+  background-image: linear-gradient(135deg, #4f46e5, #7c3aed);
+  box-shadow: 0 6px 16px -6px rgb(79 70 229 / 0.6);
+  transition:
+    transform 0.15s ease,
+    box-shadow 0.25s ease,
+    filter 0.25s ease;
+}
+.btn-primary::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    105deg,
+    transparent 35%,
+    rgb(255 255 255 / 0.35) 50%,
+    transparent 65%
+  );
+  transform: translateX(-120%);
+  transition: transform 0.6s ease;
+}
+.btn-primary:hover:not(:disabled) {
+  filter: brightness(1.08);
+  box-shadow: 0 10px 22px -8px rgb(124 58 237 / 0.7);
+  transform: translateY(-1px);
+}
+.btn-primary:hover:not(:disabled)::after {
+  transform: translateX(120%);
+}
+.btn-primary:active:not(:disabled) {
+  transform: translateY(0) scale(0.98);
+}
+
+/* ───────────────────────── Tablas animadas ───────────────────────── */
+.table-shell {
+  overflow-x: auto;
+  border-radius: 1rem;
+  border: 1px solid rgb(199 210 254 / 0.8);
+  background: rgb(255 255 255 / 0.9);
+  box-shadow: 0 10px 30px -18px rgb(79 70 229 / 0.45);
+  backdrop-filter: blur(6px);
+}
+.data-table thead {
+  background-image: linear-gradient(90deg, rgb(238 242 255), rgb(245 243 255));
+  color: rgb(67 56 202);
+}
+.data-table thead th {
+  border-bottom: 1px solid rgb(199 210 254);
+}
+.data-table tbody tr {
+  position: relative;
+  animation: fade-up 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
+  transition:
+    background-color 0.2s ease,
+    box-shadow 0.2s ease;
+}
+.data-table tbody tr:hover {
+  background-image: linear-gradient(90deg, rgb(238 242 255), rgb(255 255 255) 70%);
+  box-shadow: inset 3px 0 0 0 #6366f1;
+}
+.data-table tbody tr:nth-child(1) {
+  animation-delay: 0ms;
+}
+.data-table tbody tr:nth-child(2) {
+  animation-delay: 45ms;
+}
+.data-table tbody tr:nth-child(3) {
+  animation-delay: 90ms;
+}
+.data-table tbody tr:nth-child(4) {
+  animation-delay: 135ms;
+}
+.data-table tbody tr:nth-child(5) {
+  animation-delay: 180ms;
+}
+.data-table tbody tr:nth-child(6) {
+  animation-delay: 225ms;
+}
+.data-table tbody tr:nth-child(7) {
+  animation-delay: 270ms;
+}
+.data-table tbody tr:nth-child(8) {
+  animation-delay: 315ms;
+}
+.data-table tbody tr:nth-child(9) {
+  animation-delay: 360ms;
+}
+.data-table tbody tr:nth-child(10) {
+  animation-delay: 405ms;
+}
+.data-table tbody tr:nth-child(n + 11) {
+  animation-delay: 450ms;
+}
+
+/* ───────────────────────── Texto con degradado ───────────────────────── */
+.text-gradient {
+  background-image: linear-gradient(100deg, #4338ca, #7c3aed 55%, #c026d3);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+/* ───────────────────────── Accesibilidad: sin animaciones si el usuario las reduce ───────────────────────── */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+  }
+}

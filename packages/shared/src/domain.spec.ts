@@ -9,6 +9,8 @@ import {
   invoiceInputSchema,
   normalizePhone,
   organizationInputSchema,
+  VE_BANK_LABELS,
+  resolveBank,
 } from "./index";
 
 describe("fechas y estados", () => {
@@ -81,17 +83,43 @@ describe("esquemas de formulario", () => {
     const input = organizationInputSchema.parse({
       name: "Mi Empresa",
       zelle_email: "pagos@x.com",
-      pm_banco: "Banesco",
+      pm_banco: "Banesco (0134)",
       pm_telefono: "04125550101",
     });
     const info = buildPaymentMethodsInfo(input);
     expect(info).toEqual({
       zelle: { email: "pagos@x.com" },
-      pago_movil: { banco: "Banesco", telefono: "04125550101" },
+      pago_movil: { banco: "Banesco (0134)", telefono: "04125550101" },
     });
     expect(info.transferencia).toBeUndefined();
-    expect(flattenPaymentMethods(info).pm_banco).toBe("Banesco");
+    expect(flattenPaymentMethods(info).pm_banco).toBe("Banesco (0134)");
     expect(flattenPaymentMethods(undefined).zelle_email).toBe("");
+  });
+});
+
+describe("bancos (lista cerrada)", () => {
+  const base = { name: "Mi Empresa" };
+
+  it("rechaza un banco escrito a mano o inventado", () => {
+    for (const banco of ["Banesco", "Mi bancoo falso (9999)", "<script>"]) {
+      expect(organizationInputSchema.safeParse({ ...base, pm_banco: banco }).success).toBe(false);
+      expect(organizationInputSchema.safeParse({ ...base, tr_banco: banco }).success).toBe(false);
+    }
+  });
+
+  it("acepta cada banco de la lista y deja el campo vacío como opcional", () => {
+    for (const label of VE_BANK_LABELS) {
+      expect(organizationInputSchema.safeParse({ ...base, pm_banco: label }).success).toBe(true);
+    }
+    expect(organizationInputSchema.safeParse(base).success).toBe(true);
+  });
+
+  it("resolveBank traduce datos anteriores (nombre o código) a la etiqueta de la lista", () => {
+    expect(resolveBank("Banesco (0134)")).toBe("Banesco (0134)");
+    expect(resolveBank("mercantil")).toBe("Mercantil (0105)");
+    expect(resolveBank("0102")).toBe("Banco de Venezuela (0102)");
+    expect(resolveBank("Banco que no existe")).toBe("");
+    expect(resolveBank(undefined)).toBe("");
   });
 });
 

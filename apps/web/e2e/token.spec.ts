@@ -1,5 +1,5 @@
 import { expect, test } from "./fixtures";
-import { login } from "./helpers";
+import { acceptConfirm, login } from "./helpers";
 
 const API = "http://localhost:4000";
 const INVOICE_F0005 = "a1000005-0000-0000-0000-00000000000a";
@@ -16,11 +16,8 @@ test("regenerar el enlace de pago invalida el anterior y queda en el historial",
   const before = await page.request.get(`${API}/public/invoices/${oldPath.split("/").pop()}`);
   expect(before.ok()).toBe(true);
 
-  page.once("dialog", (d) => {
-    expect(d.message()).toContain("dejarán de funcionar");
-    return d.accept();
-  });
   await page.getByRole("button", { name: "Regenerar enlace" }).click();
+  await acceptConfirm(page, "dejarán de funcionar");
 
   await expect(async () => {
     const now = (await page.locator("p.break-all").first().innerText()).trim();

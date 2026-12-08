@@ -152,8 +152,8 @@ export default async function DunningPage() {
           diario.
         </p>
       ) : (
-        <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white shadow-sm">
-          <table className="w-full text-left text-sm" aria-label="Historial de envíos">
+        <div className="table-shell">
+          <table className="data-table w-full text-left text-sm" aria-label="Historial de envíos">
             <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
               <tr>
                 <th className="px-4 py-3">Fecha</th>
