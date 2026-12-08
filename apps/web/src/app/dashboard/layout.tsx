@@ -37,7 +37,7 @@ export default async function DashboardLayout({ children }: { children: ReactNod
               <p className="text-xs text-indigo-300">{ROLE_LABEL[role]}</p>
             </div>
           </div>
-          <div className="md:flex-1 md:overflow-y-auto">
+          <div className="md:flex-1 md:overflow-y-auto md:overflow-x-hidden [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
             <Sidebar />
           </div>
           <form action={logoutAction} className="mt-4 border-t border-white/10 pt-4">

@@ -30,7 +30,10 @@ export function Sidebar({ children }: { children?: React.ReactNode }) {
   const pathname = usePathname();
   const pending = usePendingPayments();
   return (
-    <nav aria-label="Principal" className="flex gap-1 overflow-x-auto md:flex-col">
+    <nav
+      aria-label="Principal"
+      className="flex gap-1 overflow-x-auto [scrollbar-width:none] md:flex-col md:overflow-x-visible [&::-webkit-scrollbar]:hidden"
+    >
       {LINKS.map((l) => {
         const active = l.exact ? pathname === l.href : pathname.startsWith(l.href);
         return (
@@ -41,7 +44,7 @@ export function Sidebar({ children }: { children?: React.ReactNode }) {
             className={`group relative flex items-center gap-3 whitespace-nowrap rounded-xl px-3 py-2.5 text-sm font-medium outline-none transition-all duration-200 focus-visible:ring-2 focus-visible:ring-cyan-300 ${
               active
                 ? "text-white"
-                : "text-indigo-200 hover:translate-x-1 hover:bg-white/10 hover:text-white"
+                : "text-indigo-200 hover:bg-white/10 md:hover:pl-4 hover:text-white"
             }`}
           >
             {active && (
